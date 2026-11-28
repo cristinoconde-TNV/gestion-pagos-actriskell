@@ -595,6 +595,7 @@
       "phoneLabel": "Teléfono / WhatsApp",
       "phonePlaceholder": "+34 600 000 000",
       "emailLabel": "Correo Electrónico",
+      "emailReadOnlyHint": "O correo de acceso está vinculado á túa conta autenticada. Contacta coa administración se precisas cambialo.",
       "teacherCollectionTitle": "Tipo de Cobro por Defecto das túas Clases",
       "teacherCollectionDesc": "Define se cobras directamente ao alumno na clase ou se a asociación xestiona o cobro primeiro.",
       "collectionPersonal": "Persoal (Cobro directo alumno ➜ monitor)",
@@ -916,7 +917,8 @@
     "statusAuthRequired": "Servidor accesible (Require Auth / Políticas RLS)",
     "statusError": "Erro de Conexión",
     "close": "Pechar",
-    "saveButton": "Gardar Configuración Cloud"
+    "saveButton": "Gardar Configuración Cloud",
+    "prodLockedNote": "En produción, os parámetros de conexión cárganse exclusivamente desde as variables de contorno do servidor por seguridade."
   },
   "adminConfig": {
     "title": "Configuración Global do Sistema (app_config)",

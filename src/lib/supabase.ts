@@ -30,6 +30,8 @@ import { getMadridDateIso } from './date';
 
 const STORAGE_KEY = 'triskell_supabase_config';
 
+export const IS_SUPABASE_RUNTIME_OVERRIDE_ALLOWED = !import.meta.env.PROD;
+
 export const DEFAULT_SUPABASE_CONFIG = {
   url: import.meta.env.VITE_SUPABASE_URL || 'https://qlpuwpktenwmptpnlusu.supabase.co',
   anonKey: import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_RAyfFJ0HivXJMr4quVilow_97KJWY3L'
@@ -42,6 +44,18 @@ export interface SupabaseConfig {
 }
 
 export function getStoredSupabaseConfig(): SupabaseConfig {
+  if (!IS_SUPABASE_RUNTIME_OVERRIDE_ALLOWED) {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    return {
+      url: DEFAULT_SUPABASE_CONFIG.url,
+      anonKey: DEFAULT_SUPABASE_CONFIG.anonKey,
+      isEnabled: true
+    };
+  }
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
@@ -63,6 +77,14 @@ export function getStoredSupabaseConfig(): SupabaseConfig {
 }
 
 export function saveSupabaseConfig(config: SupabaseConfig): void {
+  if (!IS_SUPABASE_RUNTIME_OVERRIDE_ALLOWED) {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    return;
+  }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
   // Reiniciar cliente si cambian las credenciales
   supabaseInstance = null;

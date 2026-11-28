@@ -155,7 +155,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setSessions
   } = useAcademyData();
 
-  const [selectedPeriod, setSelectedPeriod] = useState<string>('2026-11');
+  const [selectedPeriod, setSelectedPeriod] = useState<string>(() =>
+    getMadridDateIso().slice(0, 7)
+  );
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const paymentsRef = useRef<PaymentRecord[]>([]);
   paymentsRef.current = payments;
@@ -192,7 +194,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const goToCurrentPeriod = () => {
-    setSelectedPeriod('2026-11');
+    setSelectedPeriod(getMadridDateIso().slice(0, 7));
   };
 
   // Pagos y Recibos

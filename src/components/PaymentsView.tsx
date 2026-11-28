@@ -29,7 +29,8 @@ import {
   Trash2,
   AlertCircle,
   CreditCard,
-  Award
+  Award,
+  X
 } from 'lucide-react';
 
 interface PaymentsViewProps {
@@ -60,8 +61,9 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
   const [selectedActivityId, setSelectedActivityId] = useState<string>('all');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all');
   const [paymentToDelete, setPaymentToDelete] = useState<PaymentRecord | null>(null);
+  const [whatsappNotice, setWhatsappNotice] = useState<string | null>(null);
 
-  const currentYear = new Date().getFullYear();
+  const currentYear = Number(getMadridDateIso().slice(0, 4));
   const unsettledAnnualCount = useMemo(() => {
     if (!isStrictAdmin) return 0;
     const feeByProfile = new Map(
@@ -129,20 +131,21 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
     return acc;
   }, 0);
 
-  const handleWhatsAppReminder = (payment: PaymentRecord) => {
-    const student = students.find(s => s.id === payment.studentId);
-    const rawMessage = t('paymentsView.whatsappMessage', {
+  const buildPaymentWhatsappMessage = (payment: PaymentRecord) =>
+    t('paymentsView.whatsappMessage', {
       studentName: payment.studentName,
       activityName: payment.activityName,
       period: payment.periodMonth,
       amount: payment.amount
     });
-    const whatsappHref = buildWhatsappHref(student?.phone, rawMessage);
-    if (whatsappHref) {
-      window.open(whatsappHref, '_blank');
-    } else {
-      navigator.clipboard.writeText(rawMessage);
-      alert(t('paymentsView.whatsappClipboardAlert', { message: rawMessage }));
+
+  const handleCopyWhatsAppFallback = async (payment: PaymentRecord) => {
+    const rawMessage = buildPaymentWhatsappMessage(payment);
+    try {
+      await navigator.clipboard.writeText(rawMessage);
+      setWhatsappNotice(t('paymentsView.whatsappClipboardAlert', { message: rawMessage }));
+    } catch {
+      setWhatsappNotice(rawMessage);
     }
   };
 
@@ -194,6 +197,22 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
         <MemberAnnualFeesSection />
       ) : (
         <>
+      {whatsappNotice && (
+        <div
+          role="status"
+          className="flex items-start justify-between gap-2 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/90 dark:bg-emerald-950/30 px-4 py-3 text-xs text-emerald-900 dark:text-emerald-200"
+        >
+          <p className="whitespace-pre-line break-words flex-1">{whatsappNotice}</p>
+          <button
+            type="button"
+            onClick={() => setWhatsappNotice(null)}
+            aria-label={t('app.close')}
+            className="rounded-lg p-1 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition shrink-0"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
       {/* Barra de Controles y Filtros */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs">
         <div className="flex flex-wrap items-center gap-3 flex-1">
@@ -352,14 +371,34 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
               {/* Botones de acción táctiles en móvil (min-h 40px) */}
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
                 <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => handleWhatsAppReminder(p)}
-                    title={t('paymentsView.whatsappTooltip')}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-slate-800 min-h-[40px]"
-                  >
-                    <MessageCircle className="h-4 w-4 text-emerald-600" />
-                    <span>{t('paymentsView.whatsappShort')}</span>
-                  </button>
+                  {(() => {
+                    const whatsappHref = buildWhatsappHref(
+                      student?.phone,
+                      buildPaymentWhatsappMessage(p)
+                    );
+                    return whatsappHref ? (
+                      <a
+                        href={whatsappHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={t('paymentsView.whatsappTooltip')}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-slate-800 min-h-[40px]"
+                      >
+                        <MessageCircle className="h-4 w-4 text-emerald-600" />
+                        <span>{t('paymentsView.whatsappShort')}</span>
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyWhatsAppFallback(p)}
+                        title={t('paymentsView.whatsappTooltip')}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-slate-800 min-h-[40px]"
+                      >
+                        <MessageCircle className="h-4 w-4 text-emerald-600" />
+                        <span>{t('paymentsView.whatsappShort')}</span>
+                      </button>
+                    );
+                  })()}
                 </div>
 
                 <div className="flex items-center gap-1.5">
@@ -499,13 +538,34 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
                       <div className="flex items-center justify-end gap-1.5">
                         {p.status !== 'paid' && p.status !== 'exempt' && p.status !== 'cancelled' && (
                           <>
-                            <button
-                              onClick={() => handleWhatsAppReminder(p)}
-                              title={t('paymentsView.whatsappTableTooltip')}
-                              className="rounded-lg p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-slate-800 transition"
-                            >
-                              <MessageCircle className="h-4 w-4" />
-                            </button>
+                            {(() => {
+                              const whatsappHref = buildWhatsappHref(
+                                student?.phone,
+                                buildPaymentWhatsappMessage(p)
+                              );
+                              return whatsappHref ? (
+                                <a
+                                  href={whatsappHref}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title={t('paymentsView.whatsappTableTooltip')}
+                                  aria-label={t('paymentsView.whatsappTableTooltip')}
+                                  className="rounded-lg p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-slate-800 transition"
+                                >
+                                  <MessageCircle className="h-4 w-4" />
+                                </a>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCopyWhatsAppFallback(p)}
+                                  title={t('paymentsView.whatsappTableTooltip')}
+                                  aria-label={t('paymentsView.whatsappTableTooltip')}
+                                  className="rounded-lg p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-slate-800 transition"
+                                >
+                                  <MessageCircle className="h-4 w-4" />
+                                </button>
+                              );
+                            })()}
                             <button
                               onClick={() => handleCompletePayment(p)}
                               className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 transition"

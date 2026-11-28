@@ -595,6 +595,7 @@
       "phoneLabel": "Phone / WhatsApp",
       "phonePlaceholder": "+34 600 000 000",
       "emailLabel": "Email Address",
+      "emailReadOnlyHint": "Your login email is tied to your authenticated account. Contact administration if you need to change it.",
       "teacherCollectionTitle": "Default Collection Type for Your Classes",
       "teacherCollectionDesc": "Defines whether you collect payment directly from the student in class or if the association manages collection first.",
       "collectionPersonal": "Personal (Direct collection student ➜ instructor)",
@@ -916,7 +917,8 @@
     "statusAuthRequired": "Server reachable (Requires Auth / RLS Policies)",
     "statusError": "Connection Error",
     "close": "Close",
-    "saveButton": "Save Cloud Settings"
+    "saveButton": "Save Cloud Settings",
+    "prodLockedNote": "In production, connection parameters are loaded exclusively from server environment variables for security."
   },
   "adminConfig": {
     "title": "Global System Configuration (app_config)",

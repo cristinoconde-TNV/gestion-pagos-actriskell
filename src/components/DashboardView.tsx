@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useAcademyData } from '../context/AcademyDataContext';
 import { useFinance } from '../context/FinanceContext';
@@ -125,21 +125,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   // Profesores con saldo pendiente de abonar
   const teachersWithPendingBalance = teacherSummaries.filter(ts => ts.balanceToPay > 0);
 
-  // Generar enlace WhatsApp con mensaje predeterminado
-  const handleWhatsAppReminder = (payment: PaymentRecord) => {
-    const student = students.find(s => s.id === payment.studentId);
-    const rawMessage = t('dashboard.whatsappMessage', {
+  const [whatsappNotice, setWhatsappNotice] = useState<string | null>(null);
+
+  const buildPendingPaymentMessage = (payment: PaymentRecord) =>
+    t('dashboard.whatsappMessage', {
       studentName: payment.studentName,
       activityName: payment.activityName,
       period: payment.periodMonth,
       amount: payment.amount
     });
-    const whatsappHref = buildWhatsappHref(student?.phone, rawMessage);
-    if (whatsappHref) {
-      window.open(whatsappHref, '_blank');
-    } else {
-      navigator.clipboard.writeText(rawMessage);
-      alert(t('dashboard.whatsappClipboardAlert', { message: rawMessage }));
+
+  const handleCopyWhatsAppFallback = async (payment: PaymentRecord) => {
+    const rawMessage = buildPendingPaymentMessage(payment);
+    try {
+      await navigator.clipboard.writeText(rawMessage);
+      setWhatsappNotice(t('dashboard.whatsappClipboardAlert', { message: rawMessage }));
+    } catch {
+      setWhatsappNotice(rawMessage);
     }
   };
 
@@ -552,7 +554,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </button>
           </div>
 
-          <div className="mt-3">
+          <div className="mt-3 space-y-2.5">
+            {whatsappNotice && (
+              <div
+                role="status"
+                className="flex items-start justify-between gap-2 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/80 dark:bg-emerald-950/30 px-3 py-2 text-xs text-emerald-900 dark:text-emerald-200"
+              >
+                <p className="whitespace-pre-line break-words flex-1">{whatsappNotice}</p>
+                <button
+                  type="button"
+                  onClick={() => setWhatsappNotice(null)}
+                  aria-label={t('app.close')}
+                  className="rounded-lg p-1 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition shrink-0"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
             {pendingPayments.length === 0 ? (
               <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
                 <CheckCircle2 className="h-8 w-8 text-emerald-500 mx-auto mb-2" />
@@ -595,13 +613,34 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         </div>
                       </div>
                       <div className="flex items-center justify-end gap-1.5 shrink-0">
-                        <button
-                          onClick={() => handleWhatsAppReminder(p)}
-                          title={t('dashboard.pendingPayments.whatsappTooltip')}
-                          className="rounded-lg border border-slate-200 dark:border-slate-700 p-1.5 text-slate-500 hover:bg-emerald-50 dark:hover:bg-slate-800 hover:text-emerald-600 transition"
-                        >
-                          <MessageCircle className="h-4 w-4" />
-                        </button>
+                        {(() => {
+                          const whatsappHref = buildWhatsappHref(
+                            student?.phone,
+                            buildPendingPaymentMessage(p)
+                          );
+                          return whatsappHref ? (
+                            <a
+                              href={whatsappHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={t('dashboard.pendingPayments.whatsappTooltip')}
+                              aria-label={t('dashboard.pendingPayments.whatsappTooltip')}
+                              className="rounded-lg border border-slate-200 dark:border-slate-700 p-1.5 text-slate-500 hover:bg-emerald-50 dark:hover:bg-slate-800 hover:text-emerald-600 transition"
+                            >
+                              <MessageCircle className="h-4 w-4" />
+                            </a>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyWhatsAppFallback(p)}
+                              title={t('dashboard.pendingPayments.whatsappTooltip')}
+                              aria-label={t('dashboard.pendingPayments.whatsappTooltip')}
+                              className="rounded-lg border border-slate-200 dark:border-slate-700 p-1.5 text-slate-500 hover:bg-emerald-50 dark:hover:bg-slate-800 hover:text-emerald-600 transition"
+                            >
+                              <MessageCircle className="h-4 w-4" />
+                            </button>
+                          );
+                        })()}
                         <button
                           onClick={() => markPaymentPaid(p.id)}
                           className="rounded-lg bg-emerald-600 px-2.5 py-1.5 font-bold text-white hover:bg-emerald-700 transition shadow-xs text-[11px] whitespace-nowrap"

@@ -204,13 +204,14 @@ export const calculateTeacherFinancialSummaries = (params: {
     );
     const alreadySettled = teacherPeriodPayouts.reduce((sum, p) => sum + p.totalSettled, 0);
 
-    const balanceToPay = Math.max(0, calculatedDue - collectedInHand - alreadySettled);
+    const rawNetBalance = calculatedDue - collectedInHand - alreadySettled;
+    const balanceToPay = Math.max(0, rawNetBalance);
 
     let status: 'settled' | 'pending' | 'surplus' = 'pending';
-    if (balanceToPay === 0) {
-      status = 'settled';
-    } else if (collectedInHand > calculatedDue) {
+    if (rawNetBalance < -0.01 && collectedInHand > calculatedDue) {
       status = 'surplus';
+    } else if (balanceToPay <= 0.01) {
+      status = 'settled';
     }
 
     return {

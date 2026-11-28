@@ -372,12 +372,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     const trimmedAvatar = avatarUrl.trim();
     if (!trimmedName) return;
 
+    const canonicalEmail = currentUser?.email || email.trim();
+
     // 1. Guardar cambios específicos del Monitor si aplica
     if (isTeacherRole && currentTeacher) {
       await updateTeacher(currentTeacher.id, {
         name: trimmedName,
         phone: trimmedPhone,
-        email: trimmedEmail,
+        email: currentTeacher.email || canonicalEmail,
         avatar: trimmedAvatar,
         avatarUrl: trimmedAvatar,
         collectionType
@@ -392,7 +394,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       await updateStudent(currentStudent.id, {
         name: trimmedName,
         phone: trimmedPhone,
-        email: trimmedEmail
+        email: currentStudent.email || canonicalEmail
       });
     }
 
@@ -426,7 +428,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setCurrentUser({
         ...currentUser,
         name: trimmedName,
-        email: trimmedEmail || currentUser.email,
         photoURL: trimmedAvatar || currentUser.photoURL
       });
     }
@@ -1245,9 +1246,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <input
             type="email"
             value={email}
-            onChange={e => setEmail(e.target.value)}
-            className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-emerald-500"
+            readOnly
+            disabled
+            aria-readonly="true"
+            className="w-full rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-100 dark:bg-slate-800/60 px-3 py-2 text-xs text-slate-500 dark:text-slate-400 cursor-not-allowed"
           />
+          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+            {t('profile.personal.emailReadOnlyHint')}
+          </p>
         </div>
 
         {/* Configuración específica para Monitor: Tipo de cobro por defecto */}

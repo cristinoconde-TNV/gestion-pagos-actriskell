@@ -1442,11 +1442,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = useCallback(async () => {
     try {
-      clearCachedAuthSession();
+      disableBiometricsUtil();
       try {
-        localStorage.removeItem('triskell_last_activity_at');
+        const staticKeysToRemove = [
+          'triskell_last_activity_at',
+          'triskell_app_configs',
+          'triskell_news_notes',
+          'triskell_ended_activities_v1',
+          'triskell_supabase_config'
+        ];
+        staticKeysToRemove.forEach(key => localStorage.removeItem(key));
+
+        const dynamicPrefixes = [
+          'triskell_news_reads_',
+          'triskell_user_avatar_',
+          'triskell_activity_requests_'
+        ];
+        const keysToDelete: string[] = [];
+        for (let i = 0; i < localStorage.length; i += 1) {
+          const k = localStorage.key(i);
+          if (k && dynamicPrefixes.some(prefix => k.startsWith(prefix))) {
+            keysToDelete.push(k);
+          }
+        }
+        keysToDelete.forEach(k => localStorage.removeItem(k));
+        sessionStorage.removeItem('triskell_popup_dismissed');
       } catch {
-        // Ignorar si localStorage no está disponible
+        // Ignorar si almacenamiento no está disponible
       }
       setIsPasswordRecoveryMode(false);
       await supabase.auth.signOut();

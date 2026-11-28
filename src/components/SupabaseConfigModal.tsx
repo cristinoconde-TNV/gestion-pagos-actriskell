@@ -4,6 +4,7 @@ import {
   saveSupabaseConfig,
   testSupabaseConnection,
   DEFAULT_SUPABASE_CONFIG,
+  IS_SUPABASE_RUNTIME_OVERRIDE_ALLOWED,
   SupabaseConfig
 } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -76,6 +77,10 @@ export const SupabaseConfigModal: React.FC<SupabaseConfigModalProps> = ({ isOpen
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!IS_SUPABASE_RUNTIME_OVERRIDE_ALLOWED) {
+      onClose();
+      return;
+    }
     saveSupabaseConfig({ ...config, isEnabled: true });
     await refreshFromSupabase();
     onClose();
@@ -193,6 +198,11 @@ export const SupabaseConfigModal: React.FC<SupabaseConfigModalProps> = ({ isOpen
 
             {/* Parámetros de Conexión */}
             <div className="space-y-3">
+              {!IS_SUPABASE_RUNTIME_OVERRIDE_ALLOWED && (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300">
+                  {t('supabaseConfig.prodLockedNote')}
+                </div>
+              )}
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                   {t('supabaseConfig.urlLabel')}
@@ -200,9 +210,11 @@ export const SupabaseConfigModal: React.FC<SupabaseConfigModalProps> = ({ isOpen
                 <input
                   type="text"
                   required
+                  readOnly={!IS_SUPABASE_RUNTIME_OVERRIDE_ALLOWED}
+                  disabled={!IS_SUPABASE_RUNTIME_OVERRIDE_ALLOWED}
                   value={config.url}
                   onChange={e => setConfig({ ...config, url: e.target.value.trim() })}
-                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white font-mono text-xs focus:outline-emerald-500"
+                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white font-mono text-xs focus:outline-emerald-500 disabled:opacity-65 disabled:cursor-not-allowed"
                 />
               </div>
 
@@ -213,9 +225,11 @@ export const SupabaseConfigModal: React.FC<SupabaseConfigModalProps> = ({ isOpen
                 <textarea
                   rows={2}
                   required
+                  readOnly={!IS_SUPABASE_RUNTIME_OVERRIDE_ALLOWED}
+                  disabled={!IS_SUPABASE_RUNTIME_OVERRIDE_ALLOWED}
                   value={config.anonKey}
                   onChange={e => setConfig({ ...config, anonKey: e.target.value.trim() })}
-                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white font-mono text-xs focus:outline-emerald-500"
+                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white font-mono text-xs focus:outline-emerald-500 disabled:opacity-65 disabled:cursor-not-allowed"
                 />
               </div>
             </div>
@@ -284,13 +298,15 @@ export const SupabaseConfigModal: React.FC<SupabaseConfigModalProps> = ({ isOpen
             >
               {t('supabaseConfig.close')}
             </button>
-            <button
-              type="submit"
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 shadow-md shadow-emerald-600/20 transition min-h-[44px]"
-            >
-              <Check className="h-4 w-4" />
-              <span>{t('supabaseConfig.saveButton')}</span>
-            </button>
+            {IS_SUPABASE_RUNTIME_OVERRIDE_ALLOWED && (
+              <button
+                type="submit"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 shadow-md shadow-emerald-600/20 transition min-h-[44px]"
+              >
+                <Check className="h-4 w-4" />
+                <span>{t('supabaseConfig.saveButton')}</span>
+              </button>
+            )}
           </div>
         </form>
       </div>

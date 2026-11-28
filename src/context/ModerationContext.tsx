@@ -2861,6 +2861,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           .from('teachers')
           .update({
             active: false,
+            status: 'inactive',
             is_socio: false,
             end_date: todayStr
           })
@@ -2871,16 +2872,25 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         ) {
           tcRes = await supabase
             .from('teachers')
-            .update({ active: false, end_date: todayStr })
+            .update({ active: false, status: 'inactive', end_date: todayStr })
             .eq('id', matchedTeacher.id);
           if (
             tcRes.error &&
             (tcRes.error.code === '42703' || tcRes.error.message?.includes('column'))
           ) {
-            await supabase
+            tcRes = await supabase
               .from('teachers')
-              .update({ active: false })
+              .update({ active: false, status: 'inactive' })
               .eq('id', matchedTeacher.id);
+            if (
+              tcRes.error &&
+              (tcRes.error.code === '42703' || tcRes.error.message?.includes('column'))
+            ) {
+              await supabase
+                .from('teachers')
+                .update({ active: false })
+                .eq('id', matchedTeacher.id);
+            }
           }
         }
 

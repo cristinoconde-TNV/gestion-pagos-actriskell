@@ -11,14 +11,16 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
-const SUPABASE_URL =
+const SUPABASE_URL = (
   process.env.SUPABASE_URL ||
   process.env.VITE_SUPABASE_URL ||
-  'https://qlpuwpktenwmptpnlusu.supabase.co';
-const SUPABASE_ANON_KEY =
+  ''
+).trim();
+const SUPABASE_ANON_KEY = (
   process.env.SUPABASE_ANON_KEY ||
   process.env.VITE_SUPABASE_ANON_KEY ||
-  'sb_publishable_RAyfFJ0HivXJMr4quVilow_97KJWY3L';
+  ''
+).trim();
 
 const ALLOWED_TYPES = [
   'bug',
@@ -350,10 +352,79 @@ function createRateLimiter(options: {
   return { middleware, check };
 }
 
+function getMadridDateIsoServer(date: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Madrid',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(date);
+  const year = parts.find(p => p.type === 'year')?.value;
+  const month = parts.find(p => p.type === 'month')?.value;
+  const day = parts.find(p => p.type === 'day')?.value;
+  if (year && month && day) {
+    return `${year}-${month}-${day}`;
+  }
+  return date.toISOString().slice(0, 10);
+}
+
+function getSupabaseOrigin(rawUrl: string): string | null {
+  if (!rawUrl) return null;
+  try {
+    return new URL(rawUrl).origin;
+  } catch {
+    return null;
+  }
+}
+
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    console.warn(
+      'SUPABASE_URL / VITE_SUPABASE_URL or SUPABASE_ANON_KEY / VITE_SUPABASE_ANON_KEY is not configured. /api/feedback will remain unavailable.'
+    );
+  }
+
+  const supabaseOrigin = getSupabaseOrigin(SUPABASE_URL);
+  const supabaseWsOrigin = supabaseOrigin ? supabaseOrigin.replace(/^http/i, 'ws') : null;
+
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+
+    if (process.env.NODE_ENV === 'production') {
+      if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
+        res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+      }
+      const connectSrc = [
+        "'self'",
+        'https://*.supabase.co',
+        'wss://*.supabase.co',
+        ...(supabaseOrigin ? [supabaseOrigin] : []),
+        ...(supabaseWsOrigin ? [supabaseWsOrigin] : [])
+      ].join(' ');
+      res.setHeader(
+        'Content-Security-Policy',
+        [
+          "default-src 'self'",
+          "base-uri 'self'",
+          "object-src 'none'",
+          "script-src 'self' 'unsafe-inline'",
+          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+          "font-src 'self' data: https://fonts.gstatic.com",
+          "img-src 'self' data: blob: https:",
+          `connect-src ${connectSrc}`
+        ].join('; ')
+      );
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '1mb' }));
 
   const generalApiLimiter = createRateLimiter({
@@ -438,6 +509,12 @@ async function startServer() {
         });
       }
 
+      if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+        return res.status(503).json({
+          error: 'El servicio de autenticación y reportes no está configurado en el servidor.'
+        });
+      }
+
       const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
         auth: {
           persistSession: false,
@@ -475,44 +552,39 @@ async function startServer() {
 
       // Load trusted profile info by auth UID (with email fallback for pre-created/incognito Socio profiles)
       const loadProfile = async () => {
-        const byUid = await supabase
-          .from('profiles')
-          .select('full_name, email, role, active, access')
-          .eq('id', authUser.id)
-          .maybeSingle();
+        const selectCandidates = [
+          'full_name, email, role, active, access, approval_status, access_status, end_date',
+          'full_name, email, role, active, access',
+          'full_name, email, role, active'
+        ];
 
-        if (byUid.error && byUid.error.code === '42703') {
-          const legacyByUid = await supabase
+        for (const columns of selectCandidates) {
+          const byUid = await supabase
             .from('profiles')
-            .select('full_name, email, role, active')
+            .select(columns)
             .eq('id', authUser.id)
             .maybeSingle();
-          if (legacyByUid.error) throw legacyByUid.error;
-          if (legacyByUid.data) return legacyByUid.data;
-        } else if (byUid.error) {
-          throw byUid.error;
-        } else if (byUid.data) {
-          return byUid.data;
+          if (byUid.error) {
+            if (byUid.error.code === '42703') continue;
+            throw byUid.error;
+          }
+          if (byUid.data) return byUid.data;
+          break;
         }
 
         if (normalizedEmail) {
-          const byEmail = await supabase
-            .from('profiles')
-            .select('full_name, email, role, active, access')
-            .ilike('email', normalizedEmail)
-            .maybeSingle();
-          if (byEmail.error && byEmail.error.code === '42703') {
-            const legacyByEmail = await supabase
+          for (const columns of selectCandidates) {
+            const byEmail = await supabase
               .from('profiles')
-              .select('full_name, email, role, active')
+              .select(columns)
               .ilike('email', normalizedEmail)
               .maybeSingle();
-            if (legacyByEmail.error) throw legacyByEmail.error;
-            if (legacyByEmail.data) return legacyByEmail.data;
-          } else if (byEmail.error) {
-            throw byEmail.error;
-          } else if (byEmail.data) {
-            return byEmail.data;
+            if (byEmail.error) {
+              if (byEmail.error.code === '42703') continue;
+              throw byEmail.error;
+            }
+            if (byEmail.data) return byEmail.data;
+            break;
           }
         }
 
@@ -533,9 +605,32 @@ async function startServer() {
         });
       }
 
-      if (profileRow && (profileRow.access === false || profileRow.active === false)) {
+      if (!profileRow) {
         return res.status(403).json({
-          error: 'Tu cuenta está inactiva y no puede enviar reportes.'
+          error: 'Tu perfil no está autorizado para enviar reportes.'
+        });
+      }
+
+      const approvalStatus = String(profileRow.approval_status || '').trim().toLowerCase();
+      const accessStatus = String(profileRow.access_status || '').trim().toLowerCase();
+      const endDateIso =
+        typeof profileRow.end_date === 'string' && profileRow.end_date.trim()
+          ? profileRow.end_date.trim().slice(0, 10)
+          : '';
+      const todayMadridIso = getMadridDateIsoServer();
+      const blockedStatuses = new Set(['pending', 'rejected', 'revoked', 'inactive']);
+      const hasAccessDisabled =
+        'access' in profileRow ? profileRow.access !== true : profileRow.active === false;
+
+      if (
+        hasAccessDisabled ||
+        profileRow.active === false ||
+        blockedStatuses.has(approvalStatus) ||
+        blockedStatuses.has(accessStatus) ||
+        (endDateIso && endDateIso <= todayMadridIso)
+      ) {
+        return res.status(403).json({
+          error: 'Tu cuenta no tiene acceso activo o aprobado para enviar reportes.'
         });
       }
 
