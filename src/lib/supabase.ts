@@ -160,6 +160,13 @@ export async function testSupabaseConnection(
 // TRANSFORMADORES DE DATOS: BASE DE DATOS (snake_case) <-> TYPESCRIPT (camelCase)
 // ==============================================================================
 
+export function toIsoDateOnly(value?: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  return trimmed.slice(0, 10);
+}
+
 export function deriveIsSocioFromRow(row: any): boolean {
   if (typeof row?.is_socio === 'boolean') return row.is_socio;
   return row?.member_type !== 'alumno_no_socio' && row?.member_type !== 'monitor_no_socio';
@@ -169,17 +176,12 @@ export function normalizeOperationalRole(rawRole?: string | null): OperationalRo
   switch (rawRole) {
     case 'alumno':
     case 'student':
-    case 'Alumno':
       return 'alumno';
     case 'profesor':
     case 'teacher':
-    case 'Monitor':
       return 'profesor';
     case 'hibrido':
     case 'hybrid':
-    case 'teacher_student':
-    case 'Híbrido':
-    case 'Hibrido':
       return 'hibrido';
     case 'vacio':
     default:
@@ -222,10 +224,8 @@ export function mapDbTeacherToTeacher(row: any): Teacher {
     isSocio,
     memberNumber: row.member_number || undefined,
     memberType: (row.member_type as MemberType) || (isSocio ? 'socio' : 'monitor_no_socio'),
-    startDate:
-      row.start_date ||
-      (typeof row.created_at === 'string' ? row.created_at.split('T')[0] : undefined),
-    endDate: row.end_date || undefined,
+    startDate: toIsoDateOnly(row.start_date) || toIsoDateOnly(row.created_at),
+    endDate: toIsoDateOnly(row.end_date),
     notes: row.notes || ''
   };
 }
@@ -310,10 +310,9 @@ export function mapDbActivityToActivity(row: any): Activity {
     room: row.room || 'Sala Principal',
     active: row.active ?? true,
     status: (row.status as Activity['status']) || undefined,
-    startDate: typeof row.start_date === 'string' && row.start_date ? row.start_date.split('T')[0] : undefined,
-    endedAt:
-      typeof row.ended_at === 'string' && row.ended_at ? row.ended_at.slice(0, 10) : undefined,
-    createdAt: typeof row.created_at === 'string' && row.created_at ? row.created_at.split('T')[0] : undefined
+    startDate: toIsoDateOnly(row.start_date),
+    endedAt: toIsoDateOnly(row.ended_at),
+    createdAt: toIsoDateOnly(row.created_at)
   };
 }
 
@@ -368,7 +367,7 @@ export function mapDbStudentToStudent(row: any, enrollments: any[] = []): Studen
         e.custom_price !== null && e.custom_price !== undefined
           ? Number(e.custom_price)
           : undefined,
-      enrolledSince: e.enrolled_since || getMadridDateIso(),
+      enrolledSince: toIsoDateOnly(e.enrolled_since) || getMadridDateIso(),
       billingMode: e.billing_mode || 'monthly',
       status: resolvedStatus,
       active: e.active !== false,
@@ -376,7 +375,7 @@ export function mapDbStudentToStudent(row: any, enrollments: any[] = []): Studen
       dropRequestedAt: e.drop_requested_at || undefined,
       dropReason: e.drop_reason || undefined,
       deletedAt: e.deleted_at || undefined,
-      endedAt: e.ended_at || undefined
+      endedAt: toIsoDateOnly(e.ended_at)
     };
   };
 
@@ -445,10 +444,9 @@ export function mapDbStudentToStudent(row: any, enrollments: any[] = []): Studen
   }
 
   const registeredAt =
-    row.registered_at ||
-    (typeof row.created_at === 'string'
-      ? row.created_at.split('T')[0]
-      : getMadridDateIso());
+    toIsoDateOnly(row.registered_at) ||
+    toIsoDateOnly(row.created_at) ||
+    getMadridDateIso();
 
   const isSocio = deriveIsSocioFromRow(row);
 
@@ -462,8 +460,8 @@ export function mapDbStudentToStudent(row: any, enrollments: any[] = []): Studen
     isSocio,
     memberNumber: row.member_number || undefined,
     memberType: (row.member_type as MemberType) || (isSocio ? 'socio' : 'alumno_no_socio'),
-    startDate: row.start_date || registeredAt,
-    endDate: row.end_date || undefined,
+    startDate: toIsoDateOnly(row.start_date) || registeredAt,
+    endDate: toIsoDateOnly(row.end_date),
     profileId: row.profile_id || undefined,
     registeredBy: row.registered_by || undefined,
     validatedAt: row.validated_at || undefined,
@@ -508,8 +506,8 @@ export function mapDbHistoryToHistory(row: any): MemberStatusHistoryEntry {
     entityId: row.entity_id || row.student_id || row.teacher_id || row.profile_id || '',
     status: row.status || 'active',
     memberType: (row.member_type as MemberType) || undefined,
-    startDate: row.start_date || (typeof row.created_at === 'string' ? row.created_at.split('T')[0] : ''),
-    endDate: row.end_date || undefined,
+    startDate: toIsoDateOnly(row.start_date) || toIsoDateOnly(row.created_at) || '',
+    endDate: toIsoDateOnly(row.end_date),
     notes: row.notes || undefined,
     changedAt: row.changed_at || row.created_at || new Date().toISOString(),
     changedBy: row.changed_by || undefined
@@ -595,12 +593,10 @@ export function mapDbSessionToSession(row: any, attendances: any[] = []): ClassS
 }
 
 export function mapDbExpenseToExpense(row: any): CenterExpense {
-  const normalizedCategory =
-    row.category === 'material' ? 'materials' : row.category;
   return {
     id: row.id,
     title: row.title,
-    category: normalizedCategory,
+    category: row.category,
     amount: Number(row.amount) || 0,
     date: row.date,
     periodMonth: row.period_month,
@@ -612,11 +608,9 @@ export function mapDbExpenseToExpense(row: any): CenterExpense {
 }
 
 export function mapExpenseToDb(exp: Omit<CenterExpense, 'id'> | CenterExpense) {
-  const normalizedCategory =
-    (exp.category as string) === 'material' ? 'materials' : exp.category;
   return {
     title: exp.title,
-    category: normalizedCategory,
+    category: exp.category,
     amount: exp.amount,
     date: exp.date,
     period_month: exp.periodMonth,

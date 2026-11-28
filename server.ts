@@ -122,40 +122,16 @@ function sleepMs(ms: number): Promise<void> {
 function normalizeServerUserRole(rawRole?: string | null): string {
   switch ((rawRole || '').trim().toLowerCase()) {
     case 'admin':
-    case 'administrador':
       return 'admin';
-    case 'monitor':
     case 'teacher':
-    case 'profesor':
       return 'teacher';
-    case 'alumno':
     case 'student':
       return 'student';
     case 'hybrid':
-    case 'híbrido':
-    case 'hibrido':
-    case 'teacher_student':
       return 'hybrid';
     case 'member':
-    case 'socio':
     default:
       return 'member';
-  }
-}
-
-function toLegacySpanishServerRole(canonicalRole: string): string {
-  switch (canonicalRole) {
-    case 'admin':
-      return 'Admin';
-    case 'teacher':
-      return 'Monitor';
-    case 'student':
-      return 'Alumno';
-    case 'hybrid':
-      return 'Híbrido';
-    case 'member':
-    default:
-      return 'Socio';
   }
 }
 
@@ -805,7 +781,7 @@ async function startServer() {
 
       const structured = normalizeClassification(parsedAi);
 
-      let insertPayload = {
+      const insertPayload = {
         user_id: authUser.id,
         user_name: userName,
         user_email: userEmail,
@@ -825,21 +801,6 @@ async function startServer() {
         6000,
         'Database insert timeout'
       );
-
-      // Compatibilidad si una constraint legacy en Supabase aún espera user_role en español
-      if (insertError?.code === '23514' && String(insertError.message || '').includes('user_role')) {
-        insertPayload = {
-          ...insertPayload,
-          user_role: toLegacySpanishServerRole(userRole)
-        };
-        const retryRole = await withTimeout(
-          supabase.from('feedback_reports').insert([insertPayload]).select('*').single(),
-          6000,
-          'Database insert timeout'
-        );
-        savedRow = retryRole.data;
-        insertError = retryRole.error;
-      }
 
       // Si RLS permite INSERT pero restringe SELECT RETURNING a no-Admin, reintentar sin RETURNING
       if (insertError?.code === '42501') {

@@ -3461,6 +3461,11 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         return { success: false, error: t('appContext.paymentMessages.messageRequired') };
       }
 
+      const rawPeriodMonth = (params.periodMonth || '').trim();
+      const normalizedPeriodMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(rawPeriodMonth)
+        ? rawPeriodMonth
+        : getMadridDateIso().slice(0, 7);
+
       const payload: Record<string, any> = {
         payment_id: params.paymentId,
         student_id: params.studentId,
@@ -3469,7 +3474,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         activity_name: params.activityName || null,
         teacher_id: params.teacherId || null,
         teacher_name: params.teacherName || null,
-        period_month: params.periodMonth,
+        period_month: normalizedPeriodMonth,
         receipt_number: params.receiptNumber || null,
         amount: params.amount !== undefined ? Number(params.amount) : null,
         reported_paid: Boolean(params.reportedPaid),

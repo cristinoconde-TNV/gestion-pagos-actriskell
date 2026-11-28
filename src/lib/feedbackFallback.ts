@@ -25,40 +25,16 @@ const TAB_TO_MODULE_MAP: Record<string, string> = {
 export function normalizeFeedbackUserRole(rawRole?: string | null): string {
   switch ((rawRole || '').trim().toLowerCase()) {
     case 'admin':
-    case 'administrador':
       return 'admin';
-    case 'monitor':
     case 'teacher':
-    case 'profesor':
       return 'teacher';
-    case 'alumno':
     case 'student':
       return 'student';
     case 'hybrid':
-    case 'híbrido':
-    case 'hibrido':
-    case 'teacher_student':
       return 'hybrid';
     case 'member':
-    case 'socio':
     default:
       return 'member';
-  }
-}
-
-function toLegacySpanishFeedbackRole(canonicalRole: string): string {
-  switch (canonicalRole) {
-    case 'admin':
-      return 'Admin';
-    case 'teacher':
-      return 'Monitor';
-    case 'student':
-      return 'Alumno';
-    case 'hybrid':
-      return 'Híbrido';
-    case 'member':
-    default:
-      return 'Socio';
   }
 }
 
@@ -231,15 +207,8 @@ export async function submitFeedbackDirectToSupabase(params: {
   };
 
   try {
-    let payload = buildPayload(normalizedRole);
+    const payload = buildPayload(normalizedRole);
     let result = await postToRest(payload, true);
-
-    // Compatibilidad si una constraint legacy en feedback_reports aún espera etiquetas en español
-    if (!result.ok && result.body?.code === '23514' && String(result.body?.message || '').includes('user_role')) {
-      const legacyRole = toLegacySpanishFeedbackRole(normalizedRole);
-      payload = buildPayload(legacyRole);
-      result = await postToRest(payload, true);
-    }
 
     // Si RLS permite INSERT pero bloquea SELECT RETURNING a usuarios no-Admin, insertar con return=minimal
     if (!result.ok && (result.status === 401 || result.status === 403 || result.body?.code === '42501')) {
