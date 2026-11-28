@@ -25,7 +25,8 @@ import {
   UserX,
   Check,
   X,
-  IdCard
+  IdCard,
+  Loader2
 } from 'lucide-react';
 import { NewsCarouselSection } from './NewsCarouselSection';
 import { StudentNameButton } from './ContactQuickActions';
@@ -126,6 +127,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const teachersWithPendingBalance = teacherSummaries.filter(ts => ts.balanceToPay > 0);
 
   const [whatsappNotice, setWhatsappNotice] = useState<string | null>(null);
+  const [busyActionIds, setBusyActionIds] = useState<Record<string, boolean>>({});
+
+  const runBusyAction = async (key: string, action: () => Promise<unknown>) => {
+    if (busyActionIds[key]) return;
+    setBusyActionIds(prev => ({ ...prev, [key]: true }));
+    try {
+      await action();
+    } finally {
+      setBusyActionIds(prev => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    }
+  };
 
   const buildPendingPaymentMessage = (payment: PaymentRecord) =>
     t('dashboard.whatsappMessage', {
@@ -415,22 +431,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <div className="flex items-center justify-end gap-1.5 @[660px]:gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() => validatePendingStudent(st.id, false)}
+                        disabled={Boolean(busyActionIds[`val:${st.id}`])}
+                        onClick={() =>
+                          void runBusyAction(`val:${st.id}`, () =>
+                            validatePendingStudent(st.id, false)
+                          )
+                        }
                         title={t('dashboard.pendingValidations.reject')}
                         aria-label={t('dashboard.pendingValidations.reject')}
-                        className="inline-flex h-8 w-8 @[660px]:h-auto @[660px]:w-auto items-center justify-center @[660px]:gap-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 @[660px]:px-3 @[660px]:py-1.5 font-semibold text-slate-700 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-700 transition whitespace-nowrap"
+                        className="inline-flex h-8 w-8 @[660px]:h-auto @[660px]:w-auto items-center justify-center @[660px]:gap-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 @[660px]:px-3 @[660px]:py-1.5 font-semibold text-slate-700 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-700 transition whitespace-nowrap disabled:opacity-50"
                       >
                         <UserX className="h-3.5 w-3.5" />
                         <span className="hidden @[660px]:inline">{t('dashboard.pendingValidations.reject')}</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => validatePendingStudent(st.id, true)}
+                        disabled={Boolean(busyActionIds[`val:${st.id}`])}
+                        onClick={() =>
+                          void runBusyAction(`val:${st.id}`, () =>
+                            validatePendingStudent(st.id, true)
+                          )
+                        }
                         title={t('dashboard.pendingValidations.confirm')}
                         aria-label={t('dashboard.pendingValidations.confirm')}
-                        className="inline-flex h-8 w-8 @[660px]:h-auto @[660px]:w-auto items-center justify-center @[660px]:gap-1 rounded-xl bg-emerald-600 @[660px]:px-3.5 @[660px]:py-1.5 font-bold text-white hover:bg-emerald-700 shadow-xs transition whitespace-nowrap"
+                        className="inline-flex h-8 w-8 @[660px]:h-auto @[660px]:w-auto items-center justify-center @[660px]:gap-1 rounded-xl bg-emerald-600 @[660px]:px-3.5 @[660px]:py-1.5 font-bold text-white hover:bg-emerald-700 shadow-xs transition whitespace-nowrap disabled:opacity-60"
                       >
-                        <UserCheck className="h-3.5 w-3.5" />
+                        {busyActionIds[`val:${st.id}`] ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <UserCheck className="h-3.5 w-3.5" />
+                        )}
                         <span className="hidden @[660px]:inline">{t('dashboard.pendingValidations.confirm')}</span>
                       </button>
                     </div>
@@ -509,22 +539,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <div className="flex items-center justify-end gap-1.5 @[700px]:gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => rejectActivityEnrollment(req.student.id, req.activityId)}
+                      disabled={Boolean(busyActionIds[`enr:${req.student.id}:${req.activityId}`])}
+                      onClick={() =>
+                        void runBusyAction(`enr:${req.student.id}:${req.activityId}`, () =>
+                          rejectActivityEnrollment(req.student.id, req.activityId)
+                        )
+                      }
                       title={t('dashboard.enrollmentRequests.reject')}
                       aria-label={t('dashboard.enrollmentRequests.reject')}
-                      className="inline-flex h-8 w-8 @[700px]:h-auto @[700px]:w-auto items-center justify-center @[700px]:gap-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 @[700px]:px-3 @[700px]:py-1.5 font-semibold text-slate-700 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-700 transition whitespace-nowrap"
+                      className="inline-flex h-8 w-8 @[700px]:h-auto @[700px]:w-auto items-center justify-center @[700px]:gap-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 @[700px]:px-3 @[700px]:py-1.5 font-semibold text-slate-700 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-700 transition whitespace-nowrap disabled:opacity-50"
                     >
                       <X className="h-3.5 w-3.5" />
                       <span className="hidden @[700px]:inline">{t('dashboard.enrollmentRequests.reject')}</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => confirmActivityEnrollment(req.student.id, req.activityId)}
+                      disabled={Boolean(busyActionIds[`enr:${req.student.id}:${req.activityId}`])}
+                      onClick={() =>
+                        void runBusyAction(`enr:${req.student.id}:${req.activityId}`, () =>
+                          confirmActivityEnrollment(req.student.id, req.activityId)
+                        )
+                      }
                       title={t('dashboard.enrollmentRequests.confirm')}
                       aria-label={t('dashboard.enrollmentRequests.confirm')}
-                      className="inline-flex h-8 w-8 @[700px]:h-auto @[700px]:w-auto items-center justify-center @[700px]:gap-1 rounded-xl bg-emerald-600 @[700px]:px-3.5 @[700px]:py-1.5 font-bold text-white hover:bg-emerald-700 shadow-xs transition whitespace-nowrap"
+                      className="inline-flex h-8 w-8 @[700px]:h-auto @[700px]:w-auto items-center justify-center @[700px]:gap-1 rounded-xl bg-emerald-600 @[700px]:px-3.5 @[700px]:py-1.5 font-bold text-white hover:bg-emerald-700 shadow-xs transition whitespace-nowrap disabled:opacity-60"
                     >
-                      <Check className="h-3.5 w-3.5" />
+                      {busyActionIds[`enr:${req.student.id}:${req.activityId}`] ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Check className="h-3.5 w-3.5" />
+                      )}
                       <span className="hidden @[700px]:inline">{t('dashboard.enrollmentRequests.confirm')}</span>
                     </button>
                   </div>
@@ -642,10 +686,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           );
                         })()}
                         <button
-                          onClick={() => markPaymentPaid(p.id)}
-                          className="rounded-lg bg-emerald-600 px-2.5 py-1.5 font-bold text-white hover:bg-emerald-700 transition shadow-xs text-[11px] whitespace-nowrap"
+                          type="button"
+                          disabled={Boolean(busyActionIds[`pay:${p.id}`])}
+                          onClick={() =>
+                            void runBusyAction(`pay:${p.id}`, () => markPaymentPaid(p.id))
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 font-bold text-white hover:bg-emerald-700 transition shadow-xs text-[11px] whitespace-nowrap disabled:opacity-60"
                         >
-                          {t('dashboard.pendingPayments.markPaid')}
+                          {busyActionIds[`pay:${p.id}`] && (
+                            <Loader2 className="h-3 w-3 animate-spin shrink-0" />
+                          )}
+                          <span>{t('dashboard.pendingPayments.markPaid')}</span>
                         </button>
                       </div>
                     </div>

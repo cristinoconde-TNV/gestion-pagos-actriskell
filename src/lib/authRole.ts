@@ -1,8 +1,6 @@
 import { OperationalRole, UserRole } from '../types';
 import { getMadridDateIso } from './date';
 
-export const MASTER_ADMIN_EMAIL = 'cristino.conde@actriskell.org';
-
 export const USER_ROLE_VALUES: UserRole[] = [
   UserRole.Admin,
   UserRole.Monitor,
@@ -140,10 +138,7 @@ export function resolveProfileAccessStatus(row: any): ProfileAccessStatus | null
   );
 }
 
-export function deriveAccessFromRow(row: any, emailOverride?: string | null): boolean {
-  const normalizedEmail = (emailOverride || row?.email || '').trim().toLowerCase();
-  if (normalizedEmail === MASTER_ADMIN_EMAIL) return true;
-
+export function deriveAccessFromRow(row: any, _emailOverride?: string | null): boolean {
   const status = resolveProfileAccessStatus(row);
   if (status === 'rejected') return false;
 
@@ -165,10 +160,8 @@ export const DEFAULT_BASE_USER_ROLE: UserRole = UserRole.Socio;
 
 export function isProfileExplicitlyAuthorized(
   row: any,
-  emailOverride?: string | null
+  _emailOverride?: string | null
 ): boolean {
-  const normalizedEmail = (emailOverride || row?.email || '').trim().toLowerCase();
-  if (normalizedEmail === MASTER_ADMIN_EMAIL) return true;
   if (!row || !isValidUserRole(row.role)) return false;
   if (isExpiredProfileEndDate(row)) return false;
 
@@ -181,9 +174,7 @@ export function isProfileExplicitlyAuthorized(
   return false;
 }
 
-export function isRejectedProfile(row: any, emailOverride?: string | null): boolean {
-  const normalizedEmail = (emailOverride || row?.email || '').trim().toLowerCase();
-  if (normalizedEmail === MASTER_ADMIN_EMAIL) return false;
+export function isRejectedProfile(row: any, _emailOverride?: string | null): boolean {
   if (!row) return false;
   return resolveProfileAccessStatus(row) === 'rejected';
 }
@@ -204,7 +195,6 @@ export function isPendingApprovalProfile(row: {
   start_date?: string | null;
 }): boolean {
   const normalizedEmail = (row?.email || '').trim().toLowerCase();
-  if (normalizedEmail === MASTER_ADMIN_EMAIL) return false;
 
   const status = resolveProfileAccessStatus(row);
   if (status === 'rejected') return false;
@@ -311,11 +301,59 @@ export interface CalculatedUserAuthState {
  * Centralized calculation function for `access`, `role`, `isSocio`, and `status`.
  * Must be used whenever a user, member, enrollment, or workshop assignment is created or edited.
  */
+export function isActiveApprovedAdminProfile(profile: any): boolean {
+  if (!profile) return false;
+  return normalizeUserRole(profile.role) === UserRole.Admin && isProfileExplicitlyAuthorized(profile);
+}
+
+export function isLastActiveAdminProfile(profileId: string, profiles: any[]): boolean {
+  if (!profileId || !Array.isArray(profiles) || profiles.length === 0) return false;
+  const activeAdmins = profiles.filter(isActiveApprovedAdminProfile);
+  return activeAdmins.length <= 1 && activeAdmins.some(p => p?.id === profileId);
+}
+
+export function wouldLeaveZeroActiveAdmins(
+  profiles: any[],
+  drafts: Array<{ userId: string; role?: UserRole | string | null; access?: boolean }>
+): boolean {
+  if (!Array.isArray(profiles) || profiles.length === 0 || !Array.isArray(drafts) || drafts.length === 0) {
+    return false;
+  }
+  const activeAdmins = profiles.filter(isActiveApprovedAdminProfile);
+  if (activeAdmins.length === 0) return false;
+
+  const draftById = new Map(drafts.map(d => [d.userId, d]));
+  let remainingActiveAdmins = 0;
+  for (const profile of profiles) {
+    const draft = draftById.get(profile.id);
+    if (!draft) {
+      if (isActiveApprovedAdminProfile(profile)) {
+        remainingActiveAdmins += 1;
+      }
+      continue;
+    }
+    const nextRole = draft.role !== undefined ? normalizeUserRole(draft.role) : normalizeUserRole(profile.role);
+    const nextAccess =
+      draft.access !== undefined ? Boolean(draft.access) : deriveAccessFromRow(profile);
+    const nextStatus = nextAccess ? 'approved' : resolveProfileAccessStatus(profile) ?? 'rejected';
+    if (
+      nextRole === UserRole.Admin &&
+      nextAccess &&
+      nextStatus === 'approved' &&
+      !isExpiredProfileEndDate({
+        ...profile,
+        end_date: nextAccess ? null : profile.endDate ?? profile.end_date
+      })
+    ) {
+      remainingActiveAdmins += 1;
+    }
+  }
+  return remainingActiveAdmins === 0;
+}
+
 export function calculateUserAuthState(
   input: CalculateUserAuthStateInput
 ): CalculatedUserAuthState {
-  const normalizedEmail = (input.email || '').trim().toLowerCase();
-  const isMasterAdmin = normalizedEmail === MASTER_ADMIN_EMAIL;
   const parsedCurrentRole = isValidUserRole(input.currentRole)
     ? normalizeUserRole(input.currentRole)
     : null;
@@ -326,9 +364,9 @@ export function calculateUserAuthState(
     Boolean(input.hasActiveTeacherAssignment)
   );
 
-  // 1. Master Admin or explicit Admin role always preserves UserRole.Admin
-  if (isMasterAdmin || parsedCurrentRole === UserRole.Admin) {
-    const access = isMasterAdmin ? true : input.manualAccess !== false;
+  // 1. Explicit Admin role always preserves UserRole.Admin
+  if (parsedCurrentRole === UserRole.Admin) {
+    const access = input.manualAccess !== false;
     return {
       access,
       active: access,

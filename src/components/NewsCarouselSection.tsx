@@ -26,6 +26,7 @@ import {
   X
 } from 'lucide-react';
 import { getMadridDateIso } from '../lib/date';
+import { ConfirmModal } from './ConfirmModal';
 
 const toMadridIsoDate = getMadridDateIso;
 
@@ -66,6 +67,8 @@ export const NewsCarouselSection: React.FC<NewsCarouselSectionProps> = ({ compac
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [noteSubmitError, setNoteSubmitError] = useState<string | null>(null);
   const [pendingPurgeId, setPendingPurgeId] = useState<string | null>(null);
+  const [noteToDelete, setNoteToDelete] = useState<NewsNote | null>(null);
+  const [isDeletingNote, setIsDeletingNote] = useState(false);
 
   useEffect(() => {
     if (!isStrictAdmin && readStatusFilter === 'deleted') {
@@ -578,7 +581,7 @@ export const NewsCarouselSection: React.FC<NewsCarouselSectionProps> = ({ compac
                             </button>
                             <button
                               type="button"
-                              onClick={() => void deleteNewsNote(note.id)}
+                              onClick={() => setNoteToDelete(note)}
                               className="text-slate-400 hover:text-rose-600 transition shrink-0 p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30"
                               title={t('news.deleteTooltip')}
                               aria-label={t('news.deleteAria', { title: note.title })}
@@ -854,6 +857,33 @@ export const NewsCarouselSection: React.FC<NewsCarouselSectionProps> = ({ compac
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(noteToDelete)}
+        title={t('news.deleteConfirmModal.title')}
+        description={
+          noteToDelete
+            ? t('news.deleteConfirmModal.description', { title: noteToDelete.title })
+            : ''
+        }
+        confirmLabel={t('news.deleteConfirmModal.confirm')}
+        cancelLabel={t('news.deleteConfirmModal.cancel')}
+        processingLabel={t('news.deleteConfirmModal.deleting')}
+        isProcessing={isDeletingNote}
+        onCancel={() => {
+          if (!isDeletingNote) setNoteToDelete(null);
+        }}
+        onConfirm={async () => {
+          if (!noteToDelete || isDeletingNote) return;
+          setIsDeletingNote(true);
+          try {
+            await deleteNewsNote(noteToDelete.id);
+            setNoteToDelete(null);
+          } finally {
+            setIsDeletingNote(false);
+          }
+        }}
+      />
     </div>
   );
 };

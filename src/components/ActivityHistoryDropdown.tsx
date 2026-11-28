@@ -13,6 +13,7 @@ import {
   StudentAbsence
 } from '../types';
 import { StudentNameButton } from './ContactQuickActions';
+import { ConfirmModal } from './ConfirmModal';
 import {
   History,
   ChevronDown,
@@ -65,6 +66,14 @@ export const ActivityHistoryDropdown: React.FC<ActivityHistoryDropdownProps> = (
   const [showPartialInputKey, setShowPartialInputKey] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [paymentPendingRemoval, setPaymentPendingRemoval] = useState<{
+    dateStr: string;
+    studentId: string;
+    studentName: string;
+    payment: PaymentRecord;
+    isClosed: boolean;
+  } | null>(null);
+  const [isConfirmingRemove, setIsConfirmingRemove] = useState(false);
 
   const localeTag = language === 'en' ? 'en-GB' : language === 'gl' ? 'gl-ES' : 'es-ES';
 
@@ -863,14 +872,17 @@ export const ActivityHistoryDropdown: React.FC<ActivityHistoryDropdownProps> = (
                                             <button
                                               type="button"
                                               disabled={Boolean(isRowBusy)}
-                                              onClick={() =>
-                                                handleRemovePayment(
-                                                  group.date,
-                                                  item.studentId,
-                                                  item.payment!,
-                                                  group.isClosed
-                                                )
-                                              }
+                                              onClick={() => {
+                                                if (!isReadOnly && !group.isClosed && item.payment) {
+                                                  setPaymentPendingRemoval({
+                                                    dateStr: group.date,
+                                                    studentId: item.studentId,
+                                                    studentName: item.studentName,
+                                                    payment: item.payment,
+                                                    isClosed: group.isClosed
+                                                  });
+                                                }
+                                              }}
                                               title={t('activityHistory.removeReceiptTooltip')}
                                               className="inline-flex items-center gap-1 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/30 px-2 py-1 text-[10px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 transition ml-auto"
                                             >
@@ -944,6 +956,41 @@ export const ActivityHistoryDropdown: React.FC<ActivityHistoryDropdownProps> = (
           )}
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(paymentPendingRemoval)}
+        title={t('activityHistory.removePaymentModal.title')}
+        description={
+          paymentPendingRemoval
+            ? t('activityHistory.removePaymentModal.description', {
+                student: paymentPendingRemoval.studentName,
+                amount: paymentPendingRemoval.payment.amount.toFixed(2)
+              })
+            : ''
+        }
+        confirmLabel={t('activityHistory.removePaymentModal.confirm')}
+        cancelLabel={t('activityHistory.removePaymentModal.cancel')}
+        processingLabel={t('activityHistory.removePaymentModal.deleting')}
+        isProcessing={isConfirmingRemove}
+        onCancel={() => {
+          if (!isConfirmingRemove) setPaymentPendingRemoval(null);
+        }}
+        onConfirm={async () => {
+          if (!paymentPendingRemoval || isConfirmingRemove) return;
+          setIsConfirmingRemove(true);
+          try {
+            await handleRemovePayment(
+              paymentPendingRemoval.dateStr,
+              paymentPendingRemoval.studentId,
+              paymentPendingRemoval.payment,
+              paymentPendingRemoval.isClosed
+            );
+            setPaymentPendingRemoval(null);
+          } finally {
+            setIsConfirmingRemove(false);
+          }
+        }}
+      />
     </div>
   );
 };

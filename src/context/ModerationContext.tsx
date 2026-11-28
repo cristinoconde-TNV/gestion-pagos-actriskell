@@ -49,9 +49,9 @@ import {
   DEFAULT_BASE_USER_ROLE,
   deriveAccessFromRow,
   deriveOperationalRoleFromAssignments,
+  isLastActiveAdminProfile,
   isProfileExplicitlyAuthorized,
   isValidUserRole,
-  MASTER_ADMIN_EMAIL,
   normalizeUserRole,
   ProfileAccessStatus,
   resolveProfileAccessStatus,
@@ -367,7 +367,6 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       );
       const activeEmail = (activeJwtSession?.user?.email || activeUser.email || '').toLowerCase().trim();
       const sessionUserId = activeJwtSession?.user?.id || activeUser.id;
-      const isMasterAdmin = activeEmail === MASTER_ADMIN_EMAIL;
 
       // 0. Resolver perfil propio verificado antes de consultar colecciones
       let selfProfileRes = await supabase
@@ -385,11 +384,10 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (requestSeq !== refreshSeqRef.current) return;
 
       const freshProfile = selfProfileRes.data || null;
-      const verifiedRole: UserRole = isMasterAdmin
-        ? UserRole.Admin
-        : freshProfile && isValidUserRole(freshProfile.role)
-        ? normalizeUserRole(freshProfile.role)
-        : activeUser.role;
+      const verifiedRole: UserRole =
+        freshProfile && isValidUserRole(freshProfile.role)
+          ? normalizeUserRole(freshProfile.role)
+          : activeUser.role;
 
       const isCallerStrictlyAdmin = verifiedRole === UserRole.Admin;
       const isTeacherOrHybrid =
@@ -401,7 +399,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       let freshTeacherRow: any = null;
       let freshStudentRow: any = null;
 
-      if (!isMasterAdmin) {
+      if (hasValidJwt) {
         const candidateTeacherId = freshProfile?.teacher_id || activeUser.teacherId;
         const candidateStudentId = freshProfile?.student_id || activeUser.studentId;
 
@@ -449,7 +447,6 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         });
         const hasMissingOrUnauthorizedProfile =
           !selfProfileRes.error &&
-          !(hasValidJwt && isMasterAdmin) &&
           !activeUser.id.startsWith('demo-') &&
           !activeUser.id.startsWith('usr-') &&
           (!freshProfile || !isProfileExplicitlyAuthorized(freshProfile, activeEmail));
@@ -1634,8 +1631,13 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     clearDbError();
     try {
       const targetProfile = profiles.find(p => p.id === userId);
-      const emailNorm = (targetProfile?.email || '').toLowerCase().trim();
-      if (emailNorm === MASTER_ADMIN_EMAIL || userId === currentUserRef.current?.id) {
+      if (isLastActiveAdminProfile(userId, profiles)) {
+        return {
+          success: false,
+          error: t('appContext.lastAdminProtected')
+        };
+      }
+      if (userId === currentUserRef.current?.id) {
         return {
           success: false,
           error: t('appContext.accountDeactivated', { email: targetProfile?.email || '' })
@@ -2513,8 +2515,11 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
 
       const emailNorm = (currentUser.email || sessionUser.email || '').toLowerCase().trim();
-      if (!emailNorm || emailNorm === MASTER_ADMIN_EMAIL) {
-        return { success: false, error: t('appContext.withdrawalMasterAdminProtected') };
+      if (!emailNorm) {
+        return { success: false, error: t('appContext.withdrawalSessionRequired') };
+      }
+      if (isLastActiveAdminProfile(currentUser.id, profiles)) {
+        return { success: false, error: t('appContext.lastAdminProtected') };
       }
 
       const existingPending = membershipWithdrawalRequests.find(
@@ -2679,8 +2684,14 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       const targetRequest = membershipWithdrawalRequests.find(r => r.id === requestId);
       const targetEmailNorm = (targetRequest?.userEmail || '').toLowerCase().trim();
-      if (targetEmailNorm === MASTER_ADMIN_EMAIL) {
-        return { success: false, error: t('appContext.withdrawalMasterAdminProtected') };
+      const matchedTargetProfile = profiles.find(
+        p =>
+          (targetRequest?.profileId && p.id === targetRequest.profileId) ||
+          (targetRequest?.userId && p.id === targetRequest.userId) ||
+          (targetEmailNorm && (p.email || '').toLowerCase().trim() === targetEmailNorm)
+      );
+      if (matchedTargetProfile && isLastActiveAdminProfile(matchedTargetProfile.id, profiles)) {
+        return { success: false, error: t('appContext.lastAdminProtected') };
       }
 
       const nowIso = new Date().toISOString();
@@ -2905,7 +2916,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
 
       const targetProfileId = matchedProfile?.id || freshReq.profileId || freshReq.userId;
-      if (targetProfileId && emailNorm !== MASTER_ADMIN_EMAIL) {
+      if (targetProfileId && !isLastActiveAdminProfile(targetProfileId, profiles)) {
         let pRes = await supabase
           .from('profiles')
           .update({

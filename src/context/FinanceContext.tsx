@@ -72,9 +72,15 @@ export interface FinanceContextType {
   recordPayment: (
     payment: Omit<PaymentRecord, 'id' | 'receiptNumber'> & { id?: string }
   ) => Promise<PaymentRecord | null>;
-  updatePayment: (id: string, updates: Partial<PaymentRecord>) => Promise<void>;
+  updatePayment: (
+    id: string,
+    updates: Partial<PaymentRecord>
+  ) => Promise<{ success: boolean; error?: string }>;
   deletePayment: (id: string) => Promise<void>;
-  markPaymentPaid: (id: string, method?: PaymentMethod) => Promise<void>;
+  markPaymentPaid: (
+    id: string,
+    method?: PaymentMethod
+  ) => Promise<{ success: boolean; error?: string }>;
   recordClassPayment: (params: {
     studentId: string;
     activityId: string;
@@ -110,7 +116,7 @@ export interface FinanceContextType {
   }) => Promise<{ success: boolean; createdCount: number; error?: string }>;
   deleteMemberAnnualFee: (id: string) => Promise<{ success: boolean; error?: string }>;
 
-  addExpense: (expense: Omit<CenterExpense, 'id'>) => Promise<void>;
+  addExpense: (expense: Omit<CenterExpense, 'id'>) => Promise<{ success: boolean; error?: string }>;
   deleteExpense: (id: string) => Promise<void>;
   settleTeacherPayout: (
     teacherId: string,
@@ -118,7 +124,7 @@ export interface FinanceContextType {
     amountToPay: number,
     method: PaymentMethod,
     notes?: string
-  ) => Promise<void>;
+  ) => Promise<{ success: boolean; error?: string }>;
 
   exportToCSV: (type: 'payments' | 'students' | 'expenses' | 'teachers') => void;
 
@@ -300,7 +306,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const realId = await resolveRealPaymentId(id);
     if (realId.startsWith('temp-pay-')) {
-      return;
+      return { success: true };
     }
 
     let current =
@@ -321,7 +327,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     }
 
-    if (!current) return;
+    if (!current) {
+      return { success: false, error: t('appContext.actions.updatePayment') };
+    }
 
     const merged: PaymentRecord = { ...current, ...updates, id: realId };
     commitPayments(prev => {
@@ -338,9 +346,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const enhancedError = error.message?.includes('payments_status_check')
         ? new Error(t('appContext.paymentsStatusCheck'))
         : error;
-      handleSupabaseError(t('appContext.actions.updatePayment'), enhancedError);
-      return;
+      const msg = handleSupabaseError(t('appContext.actions.updatePayment'), enhancedError);
+      return { success: false, error: msg || enhancedError.message };
     }
+    return { success: true };
   };
 
   const deletePayment: FinanceContextType['deletePayment'] = async id => {
@@ -400,7 +409,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const markPaymentPaid: FinanceContextType['markPaymentPaid'] = async (id, method) => {
-    await updatePayment(id, {
+    return updatePayment(id, {
       status: 'paid',
       paymentDate: getMadridDateIso(),
       ...(method ? { paymentMethod: method } : {})
@@ -669,13 +678,14 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       )
       .single();
     if (error) {
-      handleSupabaseError(t('appContext.actions.recordExpense'), error);
-      return;
+      const msg = handleSupabaseError(t('appContext.actions.recordExpense'), error);
+      return { success: false, error: msg || error.message };
     }
     if (data) {
       setExpenses(prev => [mapDbExpenseToExpense(data), ...prev]);
     }
     await refreshFromSupabase();
+    return { success: true };
   };
 
   const deleteExpense: FinanceContextType['deleteExpense'] = async id => {
@@ -717,10 +727,11 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const { error } = await supabase.from('teacher_payouts').insert([dbPayload]);
     if (error) {
-      handleSupabaseError(t('appContext.actions.recordPayout'), error);
-      return;
+      const msg = handleSupabaseError(t('appContext.actions.recordPayout'), error);
+      return { success: false, error: msg || error.message };
     }
     await refreshFromSupabase();
+    return { success: true };
   };
 
   // Cálculos automáticos del período

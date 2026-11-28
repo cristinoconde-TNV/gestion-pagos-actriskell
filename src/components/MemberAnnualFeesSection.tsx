@@ -34,7 +34,8 @@ import {
   Trash2,
   UserCheck,
   Users,
-  X
+  X,
+  Loader2
 } from 'lucide-react';
 
 interface AnnualFeeRowItem {
@@ -70,6 +71,7 @@ export const MemberAnnualFeesSection: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('all');
 
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  const [busyProfileIds, setBusyProfileIds] = useState<Record<string, boolean>>({});
   const [bannerMessage, setBannerMessage] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -341,36 +343,47 @@ export const MemberAnnualFeesSection: React.FC = () => {
   };
 
   const handleQuickCollect = async (item: AnnualFeeRowItem) => {
+    const profileKey = item.profile.id;
+    if (busyProfileIds[profileKey]) return;
     setBannerMessage(null);
-    const targetAmount = item.fee ? item.fee.amount : annualFeeConfig.defaultAmount;
-    const res = await upsertMemberAnnualFee({
-      id: item.fee?.id,
-      profileId: item.profile.id,
-      memberName: item.profile.name,
-      memberEmail: item.profile.email,
-      memberNumber: item.profile.memberNumber,
-      feeYear: selectedYear,
-      amount: targetAmount,
-      paidAmount: targetAmount,
-      status: 'paid',
-      paymentMethod: item.fee?.paymentMethod || 'cash',
-      paymentDate: getMadridDateIso(),
-      receiptNumber: item.fee?.receiptNumber,
-      notes: item.fee?.notes
-    });
-
-    if (!res.success) {
-      setBannerMessage({
-        type: 'error',
-        text: res.error || t('paymentsView.annualFees.saveError')
+    setBusyProfileIds(prev => ({ ...prev, [profileKey]: true }));
+    try {
+      const targetAmount = item.fee ? item.fee.amount : annualFeeConfig.defaultAmount;
+      const res = await upsertMemberAnnualFee({
+        id: item.fee?.id,
+        profileId: item.profile.id,
+        memberName: item.profile.name,
+        memberEmail: item.profile.email,
+        memberNumber: item.profile.memberNumber,
+        feeYear: selectedYear,
+        amount: targetAmount,
+        paidAmount: targetAmount,
+        status: 'paid',
+        paymentMethod: item.fee?.paymentMethod || 'cash',
+        paymentDate: getMadridDateIso(),
+        receiptNumber: item.fee?.receiptNumber,
+        notes: item.fee?.notes
       });
-    } else {
-      setBannerMessage({
-        type: 'success',
-        text: t('paymentsView.annualFees.collectedToast', {
-          name: item.profile.name,
-          year: selectedYear
-        })
+
+      if (!res.success) {
+        setBannerMessage({
+          type: 'error',
+          text: res.error || t('paymentsView.annualFees.saveError')
+        });
+      } else {
+        setBannerMessage({
+          type: 'success',
+          text: t('paymentsView.annualFees.collectedToast', {
+            name: item.profile.name,
+            year: selectedYear
+          })
+        });
+      }
+    } finally {
+      setBusyProfileIds(prev => {
+        const next = { ...prev };
+        delete next[profileKey];
+        return next;
       });
     }
   };
@@ -863,11 +876,12 @@ export const MemberAnnualFeesSection: React.FC = () => {
                     item.effectiveStatus !== 'cancelled' && (
                       <button
                         type="button"
-                        disabled={memberAnnualFeesTableMissing}
+                        disabled={memberAnnualFeesTableMissing || Boolean(busyProfileIds[item.profile.id])}
                         onClick={() => void handleQuickCollect(item)}
-                        className="rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 px-3 py-2 text-xs font-bold text-white transition min-h-[38px]"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 px-3 py-2 text-xs font-bold text-white transition min-h-[38px]"
                       >
-                        {t('paymentsView.collectNowButton')}
+                        {busyProfileIds[item.profile.id] && <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />}
+                        <span>{t('paymentsView.collectNowButton')}</span>
                       </button>
                     )}
                   <button
@@ -990,11 +1004,12 @@ export const MemberAnnualFeesSection: React.FC = () => {
                           item.effectiveStatus !== 'cancelled' && (
                             <button
                               type="button"
-                              disabled={memberAnnualFeesTableMissing}
+                              disabled={memberAnnualFeesTableMissing || Boolean(busyProfileIds[item.profile.id])}
                               onClick={() => void handleQuickCollect(item)}
-                              className="rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 px-2.5 py-1 text-[11px] font-bold text-white transition"
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 px-2.5 py-1 text-[11px] font-bold text-white transition"
                             >
-                              {t('paymentsView.collectedButton')}
+                              {busyProfileIds[item.profile.id] && <Loader2 className="h-3 w-3 animate-spin shrink-0" />}
+                              <span>{t('paymentsView.collectedButton')}</span>
                             </button>
                           )}
                         <button

@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useAcademyData } from '../context/AcademyDataContext';
 import { Activity, UserRole } from '../types';
 import { createTranslator } from '../lib/i18n';
-import { X, Check, Smartphone } from 'lucide-react';
+import { X, Check, Smartphone, Loader2 } from 'lucide-react';
 
 interface AddActivityModalProps {
   isOpen: boolean;
@@ -69,6 +69,8 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
   const [isActiveWorkshop, setIsActiveWorkshop] = useState<boolean>(
     activityToEdit ? activityToEdit.active !== false && activityToEdit.status !== 'inactive' : true
   );
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -96,13 +98,15 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
     setIsActiveWorkshop(
       activityToEdit ? activityToEdit.active !== false && activityToEdit.status !== 'inactive' : true
     );
+    setIsSubmitting(false);
+    setSubmitError(null);
   }, [isOpen, activityToEdit, defaultTeacherId, teachers]);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !teacherId) return;
+    if (isSubmitting || !name.trim() || !teacherId) return;
 
     const schedules = scheduleText.split(',').map(s => s.trim()).filter(Boolean);
 
@@ -136,25 +140,39 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
       schedule: schedules
     };
 
-    if (activityToEdit) {
-      const nextActiveState = isRestrictedTeacher
-        ? activityToEdit.active !== false && activityToEdit.status !== 'inactive'
-        : isActiveWorkshop;
-      updateActivity(activityToEdit.id, {
-        ...payload,
-        active: nextActiveState,
-        status: nextActiveState ? 'active' : 'inactive'
-      });
-    } else {
-      addActivity({
-        ...payload,
-        color: 'emerald',
-        active: true,
-        status: 'active'
-      });
-    }
+    setIsSubmitting(true);
+    setSubmitError(null);
+    try {
+      const res = activityToEdit
+        ? await updateActivity(activityToEdit.id, {
+            ...payload,
+            active: isRestrictedTeacher
+              ? activityToEdit.active !== false && activityToEdit.status !== 'inactive'
+              : isActiveWorkshop,
+            status: (
+              isRestrictedTeacher
+                ? activityToEdit.active !== false && activityToEdit.status !== 'inactive'
+                : isActiveWorkshop
+            )
+              ? 'active'
+              : 'inactive'
+          })
+        : await addActivity({
+            ...payload,
+            color: 'emerald',
+            active: true,
+            status: 'active'
+          });
 
-    onClose();
+      if (!res.success) {
+        setSubmitError(res.error || t('addActivityModal.submitError'));
+        return;
+      }
+
+      onClose();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -173,9 +191,10 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
           </div>
           <button
             type="button"
+            disabled={isSubmitting}
             onClick={onClose}
             aria-label={t('addActivityModal.closeAria')}
-            className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition touch-manipulation active:scale-95"
+            className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition touch-manipulation active:scale-95 disabled:opacity-50"
           >
             <X className="h-5 w-5" />
           </button>
@@ -537,22 +556,29 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
                 </div>
               </div>
             )}
+            {submitError && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                {submitError}
+              </div>
+            )}
           </div>
 
           {/* Barra Inferior Fija: Siempre a la vista */}
           <div className="sticky bottom-0 z-10 px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md flex items-center justify-end gap-3 shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={onClose}
-              className="flex-1 sm:flex-none rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition min-h-[44px] flex items-center justify-center"
+              className="flex-1 sm:flex-none rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition min-h-[44px] flex items-center justify-center disabled:opacity-50"
             >
               {t('addActivityModal.cancel')}
             </button>
             <button
               type="submit"
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 shadow-md shadow-emerald-600/20 transition min-h-[44px]"
+              disabled={isSubmitting}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 shadow-md shadow-emerald-600/20 transition min-h-[44px] disabled:opacity-60"
             >
-              <Check className="h-4 w-4" />
+              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               <span>{activityToEdit ? t('addActivityModal.updateButton') : t('addActivityModal.createButton')}</span>
             </button>
           </div>

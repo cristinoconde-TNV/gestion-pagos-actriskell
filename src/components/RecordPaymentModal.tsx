@@ -6,7 +6,7 @@ import { PaymentRecord, PaymentMethod, PaymentStatus } from '../types';
 import { resolveStudentActivityFee } from '../lib/billing';
 import { createTranslator } from '../lib/i18n';
 import { getMadridDateIso } from '../lib/date';
-import { X, Check } from 'lucide-react';
+import { X, Check, Loader2 } from 'lucide-react';
 
 interface RecordPaymentModalProps {
   isOpen: boolean;
@@ -68,6 +68,8 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
     initialPayment?.collectedByTeacherId || selectedActivity?.teacherId || ''
   );
   const [notes, setNotes] = useState<string>(initialPayment?.notes || '');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -91,51 +93,67 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
       initialPayment?.collectedByTeacherId || nextActivity?.teacherId || ''
     );
     setNotes(initialPayment?.notes || '');
+    setIsSubmitting(false);
+    setSubmitError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialPayment, defaultStudentId, selectedPeriod]);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!studentId || !activityId) return;
+    if (isSubmitting || !studentId || !activityId) return;
 
     const studentObj = students.find(s => s.id === studentId);
     const actObj = activities.find(a => a.id === activityId);
 
-    if (initialPayment) {
-      updatePayment(initialPayment.id, {
-        studentId,
-        studentName: studentObj?.name || initialPayment.studentName,
-        activityId,
-        activityName: actObj?.name || initialPayment.activityName,
-        amount: Number(amount),
-        periodMonth,
-        paymentMethod,
-        status,
-        paymentDate: status === 'paid' || status === 'partial' ? paymentDate : undefined,
-        collectedByTeacher,
-        collectedByTeacherId: collectedByTeacher ? collectedByTeacherId : undefined,
-        notes
-      });
-    } else {
-      recordPayment({
-        studentId,
-        studentName: studentObj?.name || t('recordPaymentModal.defaultStudentName'),
-        activityId,
-        activityName: actObj?.name || t('recordPaymentModal.defaultActivityName'),
-        amount: Number(amount),
-        periodMonth,
-        paymentMethod,
-        status,
-        paymentDate: status === 'paid' || status === 'partial' ? paymentDate : undefined,
-        collectedByTeacher,
-        collectedByTeacherId: collectedByTeacher ? collectedByTeacherId : undefined,
-        notes
-      });
-    }
+    setIsSubmitting(true);
+    setSubmitError(null);
+    try {
+      if (initialPayment) {
+        const res = await updatePayment(initialPayment.id, {
+          studentId,
+          studentName: studentObj?.name || initialPayment.studentName,
+          activityId,
+          activityName: actObj?.name || initialPayment.activityName,
+          amount: Number(amount),
+          periodMonth,
+          paymentMethod,
+          status,
+          paymentDate: status === 'paid' || status === 'partial' ? paymentDate : undefined,
+          collectedByTeacher,
+          collectedByTeacherId: collectedByTeacher ? collectedByTeacherId : undefined,
+          notes
+        });
+        if (!res.success) {
+          setSubmitError(res.error || t('recordPaymentModal.submitError'));
+          return;
+        }
+      } else {
+        const created = await recordPayment({
+          studentId,
+          studentName: studentObj?.name || t('recordPaymentModal.defaultStudentName'),
+          activityId,
+          activityName: actObj?.name || t('recordPaymentModal.defaultActivityName'),
+          amount: Number(amount),
+          periodMonth,
+          paymentMethod,
+          status,
+          paymentDate: status === 'paid' || status === 'partial' ? paymentDate : undefined,
+          collectedByTeacher,
+          collectedByTeacherId: collectedByTeacher ? collectedByTeacherId : undefined,
+          notes
+        });
+        if (!created) {
+          setSubmitError(t('recordPaymentModal.submitError'));
+          return;
+        }
+      }
 
-    onClose();
+      onClose();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -154,9 +172,10 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
           </div>
           <button
             type="button"
+            disabled={isSubmitting}
             onClick={onClose}
             aria-label={t('recordPaymentModal.closeAria')}
-            className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition touch-manipulation active:scale-95"
+            className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition touch-manipulation active:scale-95 disabled:opacity-50"
           >
             <X className="h-5 w-5" />
           </button>
@@ -382,22 +401,29 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
                 className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-800 dark:text-slate-200 focus:outline-emerald-500"
               />
             </div>
+            {submitError && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                {submitError}
+              </div>
+            )}
           </div>
 
           {/* Barra Inferior Fija: Siempre a la vista en móviles y desktop */}
           <div className="sticky bottom-0 z-10 px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md flex items-center justify-end gap-3 shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={onClose}
-              className="flex-1 sm:flex-none rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition min-h-[44px] flex items-center justify-center"
+              className="flex-1 sm:flex-none rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition min-h-[44px] flex items-center justify-center disabled:opacity-50"
             >
               {t('recordPaymentModal.cancel')}
             </button>
             <button
               type="submit"
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 shadow-md shadow-emerald-600/20 transition min-h-[44px]"
+              disabled={isSubmitting}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 shadow-md shadow-emerald-600/20 transition min-h-[44px] disabled:opacity-60"
             >
-              <Check className="h-4 w-4" />
+              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               <span>{initialPayment ? t('recordPaymentModal.updateButton') : t('recordPaymentModal.saveButton')}</span>
             </button>
           </div>

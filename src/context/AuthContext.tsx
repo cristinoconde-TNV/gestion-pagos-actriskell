@@ -31,15 +31,17 @@ import {
   deriveOperationalRoleFromAssignments,
   extractGoogleProfileMetadata,
   generateCryptographicTempPassword,
+  isActiveApprovedAdminProfile,
+  isLastActiveAdminProfile,
   isPendingApprovalProfile,
   isPlaceholderProfileName,
   isProfileExplicitlyAuthorized,
   isRejectedProfile,
   isValidUserRole,
-  MASTER_ADMIN_EMAIL,
   normalizeUserRole,
   resolveProfileAccessStatus,
-  toCanonicalProfileRole
+  toCanonicalProfileRole,
+  wouldLeaveZeroActiveAdmins
 } from '../lib/authRole';
 import { getMadridDateIso } from '../lib/date';
 import { normalizePhoneForStorage } from '../lib/phone';
@@ -148,9 +150,6 @@ export const isDeactivatedAccount = ({
   student?: { status?: string | null } | null;
 }): boolean => {
   const emailNorm = (email || '').toLowerCase().trim();
-  if (emailNorm === MASTER_ADMIN_EMAIL) {
-    return false;
-  }
 
   if (profile) {
     if (!isProfileExplicitlyAuthorized(profile, emailNorm)) {
@@ -695,7 +694,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         const emailNormalized = (verifiedSession.user.email || userEmail).toLowerCase().trim();
-        const isMasterAdmin = emailNormalized === MASTER_ADMIN_EMAIL;
         const isGoogleProvider =
           appMeta?.provider === 'google' ||
           (Array.isArray(appMeta?.providers) && appMeta.providers.includes('google')) ||
@@ -747,7 +745,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         let teacherMatch = teacherMatchRes.data;
         let studentMatch = studentMatchRes.data;
 
-        if (!isMasterAdmin && isGoogleProvider) {
+        if (isGoogleProvider) {
           const todayStr = getMadridDateIso();
           if (!profileByUid && !profileByEmail) {
             const pendingPayload: Record<string, any> = {
@@ -845,7 +843,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           emailNormalized
         );
 
-        if (!isMasterAdmin && !hasExplicitActiveAccess) {
+        if (!hasExplicitActiveAccess) {
           if (import.meta.env.DEV) {
             console.warn('[TRISKELL AUTH] Acceso no autorizado o pendiente de aprobación');
           }
@@ -899,26 +897,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           : true;
 
         const calculatedAuth = calculateUserAuthState({
-          currentRole: isMasterAdmin
-            ? UserRole.Admin
-            : isValidUserRole(resolvedProfile?.role)
+          currentRole: isValidUserRole(resolvedProfile?.role)
             ? normalizeUserRole(resolvedProfile?.role)
             : undefined,
           email: emailNormalized,
           hasActiveStudentAssignment: Boolean(studentMatch && studentMatch.status !== 'inactive'),
           hasActiveTeacherAssignment: Boolean(teacherMatch && teacherMatch.active !== false),
           isSocio: resolvedIsSocio,
-          manualAccess: isMasterAdmin ? true : hasExplicitActiveAccess,
+          manualAccess: hasExplicitActiveAccess,
           preserveExplicitRoleOnCreation: Boolean(
             resolvedProfile?.role && isValidUserRole(resolvedProfile.role)
           )
         });
 
         const role: UserRole = toCanonicalProfileRole(
-          isMasterAdmin ? UserRole.Admin : resolvedProfile?.role || calculatedAuth.role,
+          resolvedProfile?.role || calculatedAuth.role,
           UserRole.Socio
         );
-        const access = isMasterAdmin ? true : hasExplicitActiveAccess;
+        const access = hasExplicitActiveAccess;
 
         const existingFullName =
           resolvedProfile?.full_name && !isPlaceholderProfileName(resolvedProfile.full_name)
@@ -2639,6 +2635,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateUserRole = async (userId: string, newRole: UserRole) => {
     clearDbError();
     const canonicalRole = toCanonicalProfileRole(newRole, UserRole.Socio);
+    if (canonicalRole !== UserRole.Admin && isLastActiveAdminProfile(userId, profiles)) {
+      setDbError(t('appContext.lastAdminProtected'));
+      return;
+    }
     try {
       const { error } = await supabase
         .from('profiles')
@@ -2670,14 +2670,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     clearDbError();
     try {
       const targetProfile = profiles.find(p => p.id === userId);
-      const isMaster = (targetProfile?.email || '').toLowerCase().trim() === MASTER_ADMIN_EMAIL;
       const baseDbUpdates: Record<string, any> = {};
       if (updates.name !== undefined) baseDbUpdates.full_name = updates.name.trim();
-      const normalizedRoleUpdate = isMaster
-        ? UserRole.Admin
-        : updates.role !== undefined
-        ? toCanonicalProfileRole(updates.role, UserRole.Socio)
-        : undefined;
+      const normalizedRoleUpdate =
+        updates.role !== undefined
+          ? toCanonicalProfileRole(updates.role, UserRole.Socio)
+          : undefined;
       if (normalizedRoleUpdate !== undefined) baseDbUpdates.role = normalizedRoleUpdate;
       if (updates.teacherId !== undefined) baseDbUpdates.teacher_id = updates.teacherId || null;
       if (updates.studentId !== undefined) baseDbUpdates.student_id = updates.studentId || null;
@@ -2699,13 +2697,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           updates.memberType !== 'alumno_no_socio' && updates.memberType !== 'monitor_no_socio';
       }
 
-      const explicitAccess = isMaster
-        ? true
-        : updates.access !== undefined
-        ? updates.access
-        : updates.active !== undefined
-        ? updates.active
-        : undefined;
+      const explicitAccess =
+        updates.access !== undefined
+          ? updates.access
+          : updates.active !== undefined
+          ? updates.active
+          : undefined;
+
+      if (isLastActiveAdminProfile(userId, profiles)) {
+        const nextRole = normalizedRoleUpdate ?? normalizeUserRole(targetProfile?.role);
+        const nextAccess =
+          explicitAccess !== undefined ? explicitAccess : deriveAccessFromRow(targetProfile);
+        if (nextRole !== UserRole.Admin || nextAccess === false) {
+          return { success: false, error: t('appContext.lastAdminProtected') };
+        }
+      }
 
       const todayStr = getMadridDateIso();
       const fullDbUpdates: Record<string, any> = { ...baseDbUpdates };
@@ -2716,7 +2722,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (derivedIsSocio !== undefined) fullDbUpdates.is_socio = derivedIsSocio;
       if (updates.startDate !== undefined) fullDbUpdates.start_date = updates.startDate || null;
       if (updates.endDate !== undefined) {
-        fullDbUpdates.end_date = isMaster ? null : updates.endDate || null;
+        fullDbUpdates.end_date = updates.endDate || null;
       } else if (explicitAccess !== undefined) {
         fullDbUpdates.end_date = explicitAccess ? null : todayStr;
       }
@@ -3046,11 +3052,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   ): Promise<{ success: boolean; error?: string }> => {
     clearDbError();
     try {
-      const targetProfile = profiles.find(p => p.id === userId);
-      if (!access && targetProfile?.email?.toLowerCase().trim() === MASTER_ADMIN_EMAIL) {
+      if (!access && isLastActiveAdminProfile(userId, profiles)) {
         return {
           success: false,
-          error: t('appContext.accountDeactivated', { email: targetProfile.email })
+          error: t('appContext.lastAdminProtected')
         };
       }
 
@@ -3127,6 +3132,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: true, updatedCount: 0 };
     }
 
+    if (wouldLeaveZeroActiveAdmins(profiles, drafts)) {
+      return {
+        success: false,
+        updatedCount: 0,
+        error: t('appContext.lastAdminProtected')
+      };
+    }
+
     try {
       const [studentsRes, teachersRes, enrollmentsRes, activitiesRes] = await Promise.all([
         supabase.from('students').select('id, email, profile_id, status, validation_status'),
@@ -3153,7 +3166,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       for (const draft of drafts) {
         const targetProfile = profiles.find(p => p.id === draft.userId);
         const emailNorm = (targetProfile?.email || '').toLowerCase().trim();
-        const isMaster = emailNorm === MASTER_ADMIN_EMAIL;
 
         const linkedStudent = allStudents.find(
           s =>
@@ -3198,17 +3210,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             )
         );
 
-        const nextRole: UserRole = isMaster
-          ? UserRole.Admin
-          : toCanonicalProfileRole(
-              draft.role || targetProfile?.role,
-              draft.isSocio ? DEFAULT_BASE_USER_ROLE : UserRole.Alumno
-            );
-        const nextAccess = isMaster
-          ? true
-          : draft.userId === currentUser?.id
-          ? true
-          : Boolean(draft.access);
+        const nextRole: UserRole = toCanonicalProfileRole(
+          draft.role || targetProfile?.role,
+          draft.isSocio ? DEFAULT_BASE_USER_ROLE : UserRole.Alumno
+        );
+        const nextAccess =
+          draft.userId === currentUser?.id ? true : Boolean(draft.access);
         const nextIsSocio = Boolean(draft.isSocio);
         const nextMemberType: MemberType = nextIsSocio
           ? 'socio'

@@ -218,7 +218,7 @@ const MainAppContent: React.FC = () => {
           ? ['socio-portal', 'calendar', 'activities', 'profile']
           : ['calendar', 'activities', 'profile'];
       case UserRole.Hibrido:
-        return ['teacher-portal', 'teacher-students', 'student-portal', 'calendar', 'activities', 'profile'];
+        return ['teacher-portal', 'teacher-students', 'student-portal', 'calendar', 'activities', 'teacher-payouts', 'profile'];
       default:
         return ['dashboard', 'calendar', 'profile'];
     }
@@ -276,6 +276,7 @@ const MainAppContent: React.FC = () => {
   };
 
   const handleOpenAddStudent = (student?: Student) => {
+    if (currentRole !== UserRole.Admin) return;
     setEditingStudent(student || null);
     setIsAddStudentOpen(true);
   };
@@ -291,7 +292,8 @@ const MainAppContent: React.FC = () => {
   };
 
   const handleOpenAddSession = (teacherId?: string) => {
-    setSessionTeacherId(teacherId || (currentRole === UserRole.Monitor ? currentTeacherId : undefined));
+    const isTeacherPerspective = currentRole === UserRole.Monitor || currentRole === UserRole.Hibrido;
+    setSessionTeacherId(teacherId || (isTeacherPerspective ? currentTeacherId : undefined));
     setIsAddSessionOpen(true);
   };
 
@@ -641,7 +643,11 @@ const MainAppContent: React.FC = () => {
             setEnrollActivityId(undefined);
           }}
           initialActivityId={enrollActivityId}
-          allowedTeacherId={currentRole === UserRole.Monitor ? currentTeacherId : undefined}
+          allowedTeacherId={
+            currentRole === UserRole.Monitor || currentRole === UserRole.Hibrido
+              ? currentTeacherId
+              : undefined
+          }
         />
       )}
 

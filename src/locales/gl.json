@@ -408,6 +408,13 @@
       "savingEdit": "Gardando...",
       "submitEdit": "Gardar Cambios",
       "saveError": "Non se puido gardar a nota en Supabase."
+    },
+    "deleteConfirmModal": {
+      "title": "Eliminar nota",
+      "description": "Seguro que desexas mover a nota \"{{title}}\" á papeleira de eliminadas?",
+      "cancel": "Cancelar",
+      "confirm": "Si, eliminar nota",
+      "deleting": "Eliminando..."
     }
   },
   "legal": {
@@ -725,7 +732,8 @@
     "topicPlaceholder": "Ex. Secuencia de pranayama e posturas de equilibrio",
     "cancel": "Cancelar",
     "save": "Gardar Clase",
-    "closedReadOnlyWarning": "Esta clase xa está pechada e é de só lectura. Reábrea cun motivo desde Xestión ou o Portal do Monitor para editala."
+    "closedReadOnlyWarning": "Esta clase xa está pechada e é de só lectura. Reábrea cun motivo desde Xestión ou o Portal do Monitor para editala.",
+    "submitError": "Non se puido gardar a clase impartida. Téntao de novo."
   },
   "recordTeacherPayoutModal": {
     "title": "Liquidar Honorarios · {{name}}",
@@ -749,7 +757,9 @@
     "notesLabel": "Nota / Xustificante interno (opcional)",
     "notesPlaceholder": "Ex. Transferencia SEPA nómina honorarios mes",
     "cancel": "Cancelar",
-    "confirm": "Confirmar Liquidación"
+    "confirm": "Confirmar Liquidación",
+    "invalidAmount": "Introduce un importe válido maior que 0 €.",
+    "submitError": "Non se puido rexistrar a liquidación. Téntao de novo."
   },
   "teacherPayouts": {
     "title": "As miñas liquidacións ({{period}})",
@@ -885,7 +895,9 @@
     "notesLabel": "Observacións (opcional)",
     "notesPlaceholder": "Ex. Pagado por domiciliación bancaria na conta principal",
     "cancel": "Cancelar",
-    "submit": "Rexistrar Gasto"
+    "submit": "Rexistrar Gasto",
+    "invalidAmount": "Introduce un concepto válido e un importe maior que 0 €.",
+    "submitError": "Non se puido rexistrar o gasto. Téntao de novo."
   },
   "supabaseConfig": {
     "title": "Base de Datos e Supabase Cloud",
@@ -1076,7 +1088,8 @@
     "notesPlaceholder": "Ex. Entregou 50€ exactos ao comezar a clase",
     "cancel": "Cancelar",
     "updateButton": "Actualizar Pagamento",
-    "saveButton": "Gardar Pagamento"
+    "saveButton": "Gardar Pagamento",
+    "submitError": "Non se puido gardar o pagamento. Téntao de novo."
   },
   "addActivityModal": {
     "editTitle": "Editar Obradoiro / Actividade",
@@ -1125,7 +1138,8 @@
     "workshopStatusFinishedHint": "Ao gardar como finalizado, comezará a marxe de App_Config para as súas notas vinculadas.",
     "cancel": "Cancelar",
     "updateButton": "Actualizar Obradoiro",
-    "createButton": "Crear Obradoiro"
+    "createButton": "Crear Obradoiro",
+    "submitError": "Non se puido gardar o obradoiro. Téntao de novo."
   },
   "teachersView": {
     "title": "Monitores e Liquidación de Honorarios ({{period}})",
@@ -1209,6 +1223,13 @@
       "cancel": "Cancelar",
       "deleting": "Eliminando...",
       "confirmButton": "Si, eliminar monitor"
+    },
+    "deleteSessionModal": {
+      "title": "Eliminar clase rexistrada",
+      "description": "Seguro que desexas eliminar o rexistro de clase do {{date}}? Tamén se eliminarán as súas asistencias vinculadas.",
+      "cancel": "Cancelar",
+      "confirm": "Si, eliminar clase",
+      "deleting": "Eliminando..."
     }
   },
   "calendarView": {
@@ -1777,6 +1798,13 @@
       "credentialsClipboard": "Email: {{email}}\nContrasinal: {{password}}",
       "copied": "Copiado!",
       "done": "Finalizar e pechar"
+    },
+    "deleteHistoryModal": {
+      "title": "Eliminar entrada do historial",
+      "description": "Seguro que desexas eliminar esta entrada do historial de estados?",
+      "cancel": "Cancelar",
+      "confirm": "Si, eliminar",
+      "deleting": "Eliminando..."
     }
   },
   "enrollStudentModal": {
@@ -2148,6 +2176,13 @@
       "exempt": "Exento",
       "cancelled": "Anulado",
       "none": "Sen rexistro"
+    },
+    "removePaymentModal": {
+      "title": "Anular cobro de clase",
+      "description": "Seguro que desexas eliminar o cobro de {{amount}} € rexistrado para {{student}}?",
+      "cancel": "Cancelar",
+      "confirm": "Si, eliminar cobro",
+      "deleting": "Eliminando..."
     }
   },
   "studentPortal": {
@@ -3350,6 +3385,7 @@
     "withdrawalTableMissing": "A táboa membership_withdrawal_requests aínda non existe en Supabase. Executa o script SQL proporcionado.",
     "withdrawalNotFoundOrProcessed": "A solicitude xa foi procesada ou non está pendente.",
     "withdrawalChecklistRequired": "Debes confirmar a devolución de material e que os pagamentos están ao día antes de confirmar a baixa.",
+    "lastAdminProtected": "Non se pode eliminar, rexeitar nin desactivar o último administrador activo e aprobado do centro.",
     "sessionExpiredInactivity": "A túa sesión pechouse automaticamente tras {{minutes}} minutos de inactividade.",
     "notes": {
       "teacherCreated": "Alta de monitor no centro",

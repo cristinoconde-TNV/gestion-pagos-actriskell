@@ -244,13 +244,15 @@ export const Header: React.FC<HeaderProps> = ({
                       <span>💳</span>
                       <span className="font-medium">{t('header.menuRecordPayment')}</span>
                     </button>
-                    <button
-                      onClick={() => { setShowNewMenu(false); onOpenAddStudent(); }}
-                      className="w-full text-left rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800 hover:text-emerald-700 flex items-center gap-2"
-                    >
-                      <span>👤</span>
-                      <span className="font-medium">{t('header.menuEnrollStudent')}</span>
-                    </button>
+                    {currentRole === UserRole.Admin && (
+                      <button
+                        onClick={() => { setShowNewMenu(false); onOpenAddStudent(); }}
+                        className="w-full text-left rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800 hover:text-emerald-700 flex items-center gap-2"
+                      >
+                        <span>👤</span>
+                        <span className="font-medium">{t('header.menuEnrollStudent')}</span>
+                      </button>
+                    )}
                     <button
                       onClick={() => { setShowNewMenu(false); onOpenAddSession(); }}
                       className="w-full text-left rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800 hover:text-emerald-700 flex items-center gap-2"
@@ -693,14 +695,6 @@ export const Header: React.FC<HeaderProps> = ({
                             </button>
                             <button
                               type="button"
-                              onClick={() => { closeMobileMenu(); onOpenAddStudent(); }}
-                              className="w-full text-left rounded-lg px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800 flex items-center gap-2 font-medium"
-                            >
-                              <UserPlus className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                              <span>{t('header.menuEnrollStudent')}</span>
-                            </button>
-                            <button
-                              type="button"
                               onClick={() => { closeMobileMenu(); onOpenAddSession(); }}
                               className="w-full text-left rounded-lg px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800 flex items-center gap-2 font-medium"
                             >
@@ -741,6 +735,7 @@ export const Header: React.FC<HeaderProps> = ({
                               { id: 'student-portal', label: navT.studentPortal, icon: BookOpen, badge: 0 },
                               { id: 'calendar', label: navT.calendar, icon: Calendar, badge: 0 },
                               { id: 'activities', label: navT.activities, icon: Sparkles, badge: 0 },
+                              { id: 'teacher-payouts', label: navT.myPayouts, icon: DollarSign, badge: 0 },
                               { id: 'profile', label: navT.profile, icon: User, badge: 0 }
                             ].map(item => {
                               const Icon = item.icon;
@@ -796,14 +791,6 @@ export const Header: React.FC<HeaderProps> = ({
                             >
                               <CreditCard className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                               <span>{t('header.menuRecordPayment')}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => { closeMobileMenu(); onOpenAddStudent(); }}
-                              className="w-full text-left rounded-lg px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800 flex items-center gap-2 font-medium"
-                            >
-                              <UserPlus className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                              <span>{t('header.menuEnrollStudent')}</span>
                             </button>
                             <button
                               type="button"
@@ -1149,6 +1136,7 @@ export const Header: React.FC<HeaderProps> = ({
                 { id: 'student-portal', label: navT.studentPortal, icon: BookOpen, badge: 0 },
                 { id: 'calendar', label: navT.calendar, icon: Calendar, badge: 0 },
                 { id: 'activities', label: navT.activities, icon: Sparkles, badge: 0 },
+                { id: 'teacher-payouts', label: navT.myPayouts, icon: DollarSign, badge: 0 },
                 { id: 'profile', label: navT.profile, icon: User, badge: 0 }
               ].map(tab => {
                 const Icon = tab.icon;

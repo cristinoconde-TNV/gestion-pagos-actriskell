@@ -85,8 +85,11 @@ export interface AcademyDataContextType {
   deleteTeacher: (id: string) => Promise<{ success: boolean; error?: string }>;
   updateTeacherAvatar: (teacherId: string, avatarUrl: string) => Promise<void>;
 
-  addActivity: (activity: Omit<Activity, 'id'>) => Promise<void>;
-  updateActivity: (id: string, updates: Partial<Activity>) => Promise<void>;
+  addActivity: (activity: Omit<Activity, 'id'>) => Promise<{ success: boolean; error?: string }>;
+  updateActivity: (
+    id: string,
+    updates: Partial<Activity>
+  ) => Promise<{ success: boolean; error?: string }>;
   deleteActivity: (id: string) => Promise<{ success: boolean; error?: string }>;
 
   upsertEnrollmentRow: (
@@ -153,8 +156,10 @@ export interface AcademyDataContextType {
     customPrice?: number;
   }) => Promise<{ success: boolean; studentId?: string; error?: string }>;
 
-  addClassSession: (session: Omit<ClassSession, 'id'>) => Promise<void>;
-  deleteClassSession: (id: string) => Promise<void>;
+  addClassSession: (
+    session: Omit<ClassSession, 'id'>
+  ) => Promise<{ success: boolean; error?: string }>;
+  deleteClassSession: (id: string) => Promise<{ success: boolean; error?: string }>;
   closeClassSession: (params: {
     sessionId?: string;
     activityId: string;
@@ -651,7 +656,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   // Talleres / Actividades
-  const addActivity = async (activity: Omit<Activity, 'id'>) => {
+  const addActivity: AcademyDataContextType['addActivity'] = async activity => {
     clearDbError();
     const dbPayload = mapActivityToDb(activity);
     const { data, error } = await supabase
@@ -660,8 +665,8 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       .select(ACADEMY_ACTIVITY_COLUMNS)
       .single();
     if (error) {
-      handleSupabaseError(t('appContext.actions.createActivity'), error);
-      return;
+      const msg = handleSupabaseError(t('appContext.actions.createActivity'), error);
+      return { success: false, error: msg || error.message };
     }
     if (data) {
       const newAct = mapDbActivityToActivity(data);
@@ -671,12 +676,15 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       }
     }
     await refreshFromSupabase();
+    return { success: true };
   };
 
-  const updateActivity = async (id: string, updates: Partial<Activity>) => {
+  const updateActivity: AcademyDataContextType['updateActivity'] = async (id, updates) => {
     clearDbError();
     const current = activities.find(a => a.id === id);
-    if (!current) return;
+    if (!current) {
+      return { success: false, error: t('appContext.actions.updateActivity') };
+    }
     const prevTeacherId = current.teacherId;
     const prevActive = current.active;
     const todayStr = getMadridDateIso();
@@ -730,8 +738,8 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       error = fallbackRes.error;
     }
     if (error) {
-      handleSupabaseError(t('appContext.actions.updateActivity'), error);
-      return;
+      const msg = handleSupabaseError(t('appContext.actions.updateActivity'), error);
+      return { success: false, error: msg || error.message };
     }
     setActivities(prev => prev.map(a => (a.id === id ? merged : a)));
 
@@ -756,6 +764,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
 
     await refreshFromSupabase();
+    return { success: true };
   };
 
   const deleteActivity = async (id: string): Promise<{ success: boolean; error?: string }> => {
@@ -2471,8 +2480,8 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         }
       }
       if (updateErr) {
-        handleSupabaseError(t('appContext.actions.updateSession'), updateErr);
-        return;
+        const msg = handleSupabaseError(t('appContext.actions.updateSession'), updateErr);
+        return { success: false, error: msg || updateErr.message };
       }
       await supabase.from('session_attendances').delete().eq('session_id', targetSessionId);
     } else {
@@ -2508,8 +2517,8 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       }
 
       if (sessionErr) {
-        handleSupabaseError(t('appContext.actions.createSession'), sessionErr);
-        return;
+        const msg = handleSupabaseError(t('appContext.actions.createSession'), sessionErr);
+        return { success: false, error: msg || sessionErr.message };
       }
       targetSessionId = newSessionRow?.id || '';
     }
@@ -2528,6 +2537,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
 
     await refreshFromSupabase();
+    return { success: true };
   };
 
   const closeClassSession: AcademyDataContextType['closeClassSession'] = async params => {
@@ -2684,20 +2694,22 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return { success: true };
   };
 
-  const deleteClassSession = async (id: string) => {
+  const deleteClassSession: AcademyDataContextType['deleteClassSession'] = async id => {
     clearDbError();
     const target = sessions.find(s => s.id === id);
     if (target?.isClosed) {
-      setDbError(t('appContext.classClosedReadOnlyError'));
-      return;
+      const msg = t('appContext.classClosedReadOnlyError');
+      setDbError(msg);
+      return { success: false, error: msg };
     }
     const { error } = await supabase.from('class_sessions').delete().eq('id', id);
     if (error) {
-      handleSupabaseError(t('appContext.actions.deleteSession'), error);
-      return;
+      const msg = handleSupabaseError(t('appContext.actions.deleteSession'), error);
+      return { success: false, error: msg || error.message };
     }
     setSessions(prev => prev.filter(s => s.id !== id));
     await refreshFromSupabase();
+    return { success: true };
   };
 
   // Cierre automático de clases tras el retraso configurable en app_config

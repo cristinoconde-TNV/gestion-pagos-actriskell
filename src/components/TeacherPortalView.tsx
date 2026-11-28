@@ -1458,12 +1458,14 @@ export const TeacherPortalView: React.FC<TeacherPortalViewProps> = ({
   const [partialInputOpen, setPartialInputOpen] = useState<Record<string, boolean>>({});
   const [partialAmountMap, setPartialAmountMap] = useState<Record<string, number>>({});
   const [paymentMethodMap, setPaymentMethodMap] = useState<Record<string, PaymentMethod>>({});
+  const [busyPaymentKeys, setBusyPaymentKeys] = useState<Record<string, boolean>>({});
 
   // Modal de confirmación para anular/desmarcar pago o quitar alumno de un taller
   const [confirmDialog, setConfirmDialog] = useState<
     | {
         type: 'delete_payment';
         paymentId: string;
+        studentId?: string;
         studentName: string;
         amount: number;
       }
@@ -2033,6 +2035,23 @@ export const TeacherPortalView: React.FC<TeacherPortalViewProps> = ({
     try {
       if (confirmDialog.type === 'delete_payment') {
         await deletePayment(confirmDialog.paymentId);
+        if (confirmDialog.studentId) {
+          const stId = confirmDialog.studentId;
+          delete mobileDesiredStatusRef.current[stId];
+          delete mobileLatestPaymentRef.current[stId];
+          setOptimisticMobilePayment(prev => {
+            if (!(stId in prev)) return prev;
+            const copy = { ...prev };
+            delete copy[stId];
+            return copy;
+          });
+          setOptimisticMobilePartialAmount(prev => {
+            if (!(stId in prev)) return prev;
+            const copy = { ...prev };
+            delete copy[stId];
+            return copy;
+          });
+        }
         setSaveSuccessMsg(
           t('teacherPortal.messages.paymentDeleted', {
             student: confirmDialog.studentName,
@@ -2068,7 +2087,7 @@ export const TeacherPortalView: React.FC<TeacherPortalViewProps> = ({
     fullAmount: number,
     isPartial: boolean = false
   ) => {
-    if (!activeClassActivity || isCurrentClassClosed) return;
+    if (!activeClassActivity || isCurrentClassClosed || busyPaymentKeys[studentId]) return;
     setClassActionError(null);
 
     const defaultPartialAmount =
@@ -2085,51 +2104,69 @@ export const TeacherPortalView: React.FC<TeacherPortalViewProps> = ({
     const effectiveIsPartial = isPartial && (fullAmount <= 0 || chosenAmount < fullAmount);
     const chosenMethod = paymentMethodMap[studentId] || 'cash';
 
-    const receipt = await recordClassPayment({
-      studentId,
-      activityId: activeClassActivity.id,
-      amount: chosenAmount,
-      isPartial: effectiveIsPartial,
-      paymentMethod: chosenMethod,
-      date: sessionDate,
-      notes: effectiveIsPartial
-        ? t('teacherPortal.messages.partialPaymentNote', {
-            paid: chosenAmount,
-            total: fullAmount,
-            activity: activeClassActivity.name
-          })
-        : t('teacherPortal.messages.classPaymentNote', {
-            activity: activeClassActivity.name
-          })
-    });
+    setBusyPaymentKeys(prev => ({ ...prev, [studentId]: true }));
+    try {
+      const receipt = await recordClassPayment({
+        studentId,
+        activityId: activeClassActivity.id,
+        amount: chosenAmount,
+        isPartial: effectiveIsPartial,
+        paymentMethod: chosenMethod,
+        date: sessionDate,
+        notes: effectiveIsPartial
+          ? t('teacherPortal.messages.partialPaymentNote', {
+              paid: chosenAmount,
+              total: fullAmount,
+              activity: activeClassActivity.name
+            })
+          : t('teacherPortal.messages.classPaymentNote', {
+              activity: activeClassActivity.name
+            })
+      });
 
-    if (!receipt) {
-      setClassActionError(
-        effectiveIsPartial
-          ? t('teacherPortal.messages.partialSaveError')
-          : t('teacherPortal.messages.paymentSaveError')
-      );
-      return;
-    }
+      if (!receipt) {
+        setClassActionError(
+          effectiveIsPartial
+            ? t('teacherPortal.messages.partialSaveError')
+            : t('teacherPortal.messages.paymentSaveError')
+        );
+        return;
+      }
 
-    setPartialInputOpen(prev => ({ ...prev, [studentId]: false }));
+      setPartialInputOpen(prev => ({ ...prev, [studentId]: false }));
 
-    if (!attendanceMap[studentId]) {
-      setStudentAttendance(studentId, 'present');
+      if (!attendanceMap[studentId]) {
+        setStudentAttendance(studentId, 'present');
+      }
+    } finally {
+      setBusyPaymentKeys(prev => {
+        const next = { ...prev };
+        delete next[studentId];
+        return next;
+      });
     }
   };
 
   const handleCompletePartialPayment = async (paymentId: string, fullAmount: number) => {
-    if (!activeClassActivity || isCurrentClassClosed) return;
-    await updatePayment(paymentId, {
-      amount: fullAmount,
-      status: 'paid',
-      paymentDate: sessionDate,
-      notes: t('teacherPortal.messages.completedPartialNote', {
-        total: fullAmount,
-        activity: activeClassActivity.name
-      })
-    });
+    if (!activeClassActivity || isCurrentClassClosed || busyPaymentKeys[paymentId]) return;
+    setBusyPaymentKeys(prev => ({ ...prev, [paymentId]: true }));
+    try {
+      await updatePayment(paymentId, {
+        amount: fullAmount,
+        status: 'paid',
+        paymentDate: sessionDate,
+        notes: t('teacherPortal.messages.completedPartialNote', {
+          total: fullAmount,
+          activity: activeClassActivity.name
+        })
+      });
+    } finally {
+      setBusyPaymentKeys(prev => {
+        const next = { ...prev };
+        delete next[paymentId];
+        return next;
+      });
+    }
   };
 
   const paymentActionsRef = useRef({
@@ -2393,7 +2430,7 @@ export const TeacherPortalView: React.FC<TeacherPortalViewProps> = ({
     });
   };
 
-  const handleToggleMobilePaid = (studentId: string, studentFee: number) => {
+  const handleToggleMobilePaid = (studentId: string, studentName: string, studentFee: number) => {
     if (!activeClassActivity || isCurrentClassClosed) return;
     setClassActionError(null);
 
@@ -2404,8 +2441,22 @@ export const TeacherPortalView: React.FC<TeacherPortalViewProps> = ({
       existingPayment?.status ||
       'pending';
 
-    const nextStatus: PaymentStatus = currentEffectiveStatus === 'paid' ? 'pending' : 'paid';
-    applyMobilePaymentStatus(studentId, studentFee, nextStatus);
+    if (currentEffectiveStatus === 'paid' || currentEffectiveStatus === 'partial') {
+      if (existingPayment?.id) {
+        setConfirmDialog({
+          type: 'delete_payment',
+          paymentId: existingPayment.id,
+          studentId,
+          studentName,
+          amount: existingPayment.amount
+        });
+      } else if (!mobileDesiredStatusRef.current[studentId]) {
+        applyMobilePaymentStatus(studentId, studentFee, 'pending');
+      }
+      return;
+    }
+
+    applyMobilePaymentStatus(studentId, studentFee, 'paid');
   };
 
   const handleConfirmMobilePartialModal = (e: React.FormEvent) => {
@@ -4232,7 +4283,7 @@ export const TeacherPortalView: React.FC<TeacherPortalViewProps> = ({
                                             <button
                                               type="button"
                                               disabled={isCurrentClassClosed}
-                                              onClick={() => handleToggleMobilePaid(student.id, studentFee)}
+                                              onClick={() => handleToggleMobilePaid(student.id, student.name, studentFee)}
                                               title={t('teacherPortal.classControl.mobileTogglePaidTitle')}
                                               aria-label={t('teacherPortal.classControl.paymentAria', {
                                                 student: student.name,
@@ -4496,11 +4547,15 @@ export const TeacherPortalView: React.FC<TeacherPortalViewProps> = ({
                                             {remainingFee > 0 && (
                                               <button
                                                 type="button"
-                                                disabled={isCurrentClassClosed}
-                                                onClick={() => handleCompletePartialPayment(payment.id, studentFee)}
+                                                disabled={isCurrentClassClosed || Boolean(busyPaymentKeys[payment.id])}
+                                                onClick={() => void handleCompletePartialPayment(payment.id, studentFee)}
                                                 className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-2.5 py-2 text-[11px] font-bold text-white hover:bg-emerald-700 transition min-h-[38px] active:scale-95 touch-manipulation whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed"
                                               >
-                                                <Banknote className="h-3.5 w-3.5 shrink-0" />
+                                                {busyPaymentKeys[payment.id] ? (
+                                                  <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                                                ) : (
+                                                  <Banknote className="h-3.5 w-3.5 shrink-0" />
+                                                )}
                                                 <span>{t('teacherPortal.classControl.completePaymentButton', { amount: remainingFee.toFixed(2) })}</span>
                                               </button>
                                             )}
@@ -4534,11 +4589,15 @@ export const TeacherPortalView: React.FC<TeacherPortalViewProps> = ({
                                             )}
                                             <button
                                               type="button"
-                                              disabled={isCurrentClassClosed}
-                                              onClick={() => handleCollectPayment(student.id, studentFee, false)}
+                                              disabled={isCurrentClassClosed || Boolean(busyPaymentKeys[student.id])}
+                                              onClick={() => void handleCollectPayment(student.id, studentFee, false)}
                                               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 transition shadow-xs min-h-[38px] active:scale-95 touch-manipulation disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
                                             >
-                                              <Banknote className="h-4 w-4 shrink-0" />
+                                              {busyPaymentKeys[student.id] ? (
+                                                <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                                              ) : (
+                                                <Banknote className="h-4 w-4 shrink-0" />
+                                              )}
                                               <span>{t('teacherPortal.classControl.collectAmountButton', { amount: studentFee })}</span>
                                             </button>
 
@@ -4632,8 +4691,9 @@ export const TeacherPortalView: React.FC<TeacherPortalViewProps> = ({
 
                                         <button
                                           type="button"
-                                          onClick={() => handleCollectPayment(student.id, studentFee, true)}
-                                          className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 transition min-h-[36px] active:scale-95 touch-manipulation"
+                                          disabled={isCurrentClassClosed || Boolean(busyPaymentKeys[student.id])}
+                                          onClick={() => void handleCollectPayment(student.id, studentFee, true)}
+                                          className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 transition min-h-[36px] active:scale-95 touch-manipulation disabled:opacity-50"
                                         >
                                           {t('teacherPortal.classControl.confirmPartialPayment', { amount: partialAmt })}
                                         </button>

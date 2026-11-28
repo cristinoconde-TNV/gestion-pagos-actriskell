@@ -6,6 +6,7 @@ import { ClassSession, Teacher, UserRole } from '../types';
 import { createTranslator } from '../lib/i18n';
 import { getPaymentMethodLabel } from '../lib/paymentMethods';
 import { StudentNameButton } from './ContactQuickActions';
+import { ConfirmModal } from './ConfirmModal';
 import {
   GraduationCap,
   Calendar,
@@ -57,6 +58,8 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
   const [reopenReason, setReopenReason] = useState('');
   const [reopenError, setReopenError] = useState<string | null>(null);
   const [isReopeningSession, setIsReopeningSession] = useState(false);
+  const [sessionToDelete, setSessionToDelete] = useState<ClassSession | null>(null);
+  const [isDeletingSession, setIsDeletingSession] = useState(false);
 
   const periodSessions = sessions.filter(s => s.date.startsWith(selectedPeriod));
   const periodPayouts = payouts.filter(p => p.periodMonth === selectedPeriod);
@@ -486,7 +489,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                               type="button"
                               disabled={Boolean(s.isClosed)}
                               onClick={() => {
-                                if (!s.isClosed) void deleteClassSession(s.id);
+                                if (!s.isClosed) setSessionToDelete(s);
                               }}
                               title={
                                 s.isClosed
@@ -701,6 +704,39 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
           </form>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(sessionToDelete)}
+        title={t('teachersView.deleteSessionModal.title')}
+        description={
+          sessionToDelete
+            ? t('teachersView.deleteSessionModal.description', {
+                date: sessionToDelete.date
+              })
+            : ''
+        }
+        confirmLabel={t('teachersView.deleteSessionModal.confirm')}
+        cancelLabel={t('teachersView.deleteSessionModal.cancel')}
+        processingLabel={t('teachersView.deleteSessionModal.deleting')}
+        isProcessing={isDeletingSession}
+        onCancel={() => {
+          if (!isDeletingSession) setSessionToDelete(null);
+        }}
+        onConfirm={async () => {
+          if (!sessionToDelete || isDeletingSession) return;
+          setIsDeletingSession(true);
+          setActionError(null);
+          try {
+            const res = await deleteClassSession(sessionToDelete.id);
+            if (!res.success && res.error) {
+              setActionError(res.error);
+            }
+            setSessionToDelete(null);
+          } finally {
+            setIsDeletingSession(false);
+          }
+        }}
+      />
     </div>
   );
 };

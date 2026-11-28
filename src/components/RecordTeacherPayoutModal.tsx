@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useFinance, TeacherFinancialSummary } from '../context/FinanceContext';
 import { createTranslator } from '../lib/i18n';
 import { PaymentMethod } from '../types';
-import { X, Check } from 'lucide-react';
+import { X, Check, Loader2 } from 'lucide-react';
 
 interface RecordTeacherPayoutModalProps {
   summary: TeacherFinancialSummary | null;
@@ -18,12 +18,16 @@ export const RecordTeacherPayoutModal: React.FC<RecordTeacherPayoutModalProps> =
   const [payoutAmount, setPayoutAmount] = useState<number>(summary?.balanceToPay ?? 0);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(summary?.teacher.preferredPaymentMethod || 'cash');
   const [notes, setNotes] = useState<string>('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
     if (summary) {
       setPayoutAmount(summary.balanceToPay);
       setPaymentMethod(summary.teacher.preferredPaymentMethod || 'cash');
       setNotes('');
+      setIsSubmitting(false);
+      setSubmitError(null);
     }
   }, [summary]);
 
@@ -31,10 +35,33 @@ export const RecordTeacherPayoutModal: React.FC<RecordTeacherPayoutModalProps> =
 
   const { teacher, calculatedDue, collectedInHand, alreadySettled, balanceToPay, classesCount, grossActivityRevenue } = summary;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    settleTeacherPayout(teacher.id, selectedPeriod, Number(payoutAmount), paymentMethod, notes);
-    onClose();
+    if (isSubmitting) return;
+    const numericAmount = Number(payoutAmount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setSubmitError(t('recordTeacherPayoutModal.invalidAmount'));
+      return;
+    }
+
+    setIsSubmitting(true);
+    setSubmitError(null);
+    try {
+      const res = await settleTeacherPayout(
+        teacher.id,
+        selectedPeriod,
+        numericAmount,
+        paymentMethod,
+        notes
+      );
+      if (!res.success) {
+        setSubmitError(res.error || t('recordTeacherPayoutModal.submitError'));
+        return;
+      }
+      onClose();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const schemeLabels = {
@@ -59,9 +86,10 @@ export const RecordTeacherPayoutModal: React.FC<RecordTeacherPayoutModalProps> =
           </div>
           <button
             type="button"
+            disabled={isSubmitting}
             onClick={onClose}
             aria-label={t('recordTeacherPayoutModal.closeAria')}
-            className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition touch-manipulation active:scale-95"
+            className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition touch-manipulation active:scale-95 disabled:opacity-50"
           >
             <X className="h-5 w-5" />
           </button>
@@ -138,10 +166,13 @@ export const RecordTeacherPayoutModal: React.FC<RecordTeacherPayoutModalProps> =
                 <div className="relative">
                   <input
                     type="number"
-                    step="0.5"
-                    min="1"
+                    step="0.01"
+                    min="0.01"
                     value={payoutAmount}
-                    onChange={e => setPayoutAmount(Number(e.target.value))}
+                    onChange={e => {
+                      setPayoutAmount(Number(e.target.value));
+                      if (submitError) setSubmitError(null);
+                    }}
                     className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pr-7 pl-3 py-2.5 text-base font-black text-slate-900 dark:text-white focus:outline-emerald-500 text-right"
                     required
                   />
@@ -184,22 +215,29 @@ export const RecordTeacherPayoutModal: React.FC<RecordTeacherPayoutModalProps> =
                 className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-800 dark:text-slate-200 focus:outline-emerald-500"
               />
             </div>
+            {submitError && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                {submitError}
+              </div>
+            )}
           </div>
 
           {/* Barra Inferior Fija: Siempre a la vista */}
           <div className="sticky bottom-0 z-10 px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md flex items-center justify-end gap-3 shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={onClose}
-              className="flex-1 sm:flex-none rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition min-h-[44px] flex items-center justify-center"
+              className="flex-1 sm:flex-none rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition min-h-[44px] flex items-center justify-center disabled:opacity-50"
             >
               {t('recordTeacherPayoutModal.cancel')}
             </button>
             <button
               type="submit"
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 shadow-md shadow-emerald-600/20 transition min-h-[44px]"
+              disabled={isSubmitting || !Number.isFinite(Number(payoutAmount)) || Number(payoutAmount) <= 0}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 shadow-md shadow-emerald-600/20 transition min-h-[44px] disabled:opacity-50"
             >
-              <Check className="h-4 w-4" />
+              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               <span>{t('recordTeacherPayoutModal.confirm')}</span>
             </button>
           </div>

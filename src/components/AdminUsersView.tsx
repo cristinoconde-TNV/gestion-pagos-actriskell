@@ -17,7 +17,7 @@ import {
   normalizeUserRole,
   deriveAccessFromRow,
   isPendingApprovalProfile,
-  MASTER_ADMIN_EMAIL,
+  isLastActiveAdminProfile,
   generateCryptographicTempPassword
 } from '../lib/authRole';
 import { createTranslator } from '../lib/i18n';
@@ -571,6 +571,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
   // Feedback general
   const [actionFeedback, setActionFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [validatingStudentId, setValidatingStudentId] = useState<string | null>(null);
+  const [busyStudentIds, setBusyStudentIds] = useState<Record<string, boolean>>({});
   const [busyEnrollmentKey, setBusyEnrollmentKey] = useState<string | null>(null);
 
   // Alta de usuario Auth inline
@@ -1007,7 +1008,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       if (isPendingApprovalProfile(p)) continue;
       if (!deriveAccessFromRow(p)) continue;
       if (currentUser?.id === p.id) continue;
-      if ((p.email || '').toLowerCase().trim() === MASTER_ADMIN_EMAIL) continue;
+      if (isLastActiveAdminProfile(p.id, profiles)) continue;
 
       const evaluation = evaluateProfileLoginInactivity(p, loginInactivityConfig);
       if (evaluation.isInactiveCandidate) {
@@ -1051,7 +1052,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
 
   const handleRevokeInactiveAppAccess = (p: AuthUser) => {
     if (currentUser?.id === p.id) return;
-    if ((p.email || '').toLowerCase().trim() === MASTER_ADMIN_EMAIL) return;
+    if (isLastActiveAdminProfile(p.id, profiles)) return;
     setConfirmAction({
       title: t('adminUsers.accountsTab.inactivityRevokeConfirmTitle'),
       description: t('adminUsers.accountsTab.inactivityRevokeConfirmDescription', {
@@ -2291,6 +2292,14 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             <div className="pl-3.5 truncate text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
                               {req.activityName}
                             </div>
+                            <div className="pl-3.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                              <span className="truncate">
+                                {t('adminUsers.enrollmentsTab.teacherLabel')}{' '}
+                                <strong className="text-slate-700 dark:text-slate-300">{req.teacherName}</strong>
+                              </span>
+                              <span>·</span>
+                              <span className="font-mono">{req.enrolledSince}</span>
+                            </div>
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
                             <button
@@ -2527,6 +2536,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                           />
                         </div>
                         <div className="pl-3.5 flex flex-wrap items-center gap-1.5 min-w-0">
+                          {getStudentStatusBadge(row.student.status)}
                           <span
                             className={`truncate text-[11px] font-medium ${
                               row.isInactiveEnrollment
@@ -2539,6 +2549,28 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                           {row.isInactiveEnrollment && (
                             <span className="shrink-0 rounded bg-slate-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-600 dark:text-slate-400">
                               {t('adminUsers.enrollmentsTab.shortInactiveBadge')}
+                            </span>
+                          )}
+                        </div>
+                        <div className="pl-3.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                          <span className="truncate">
+                            {t('adminUsers.enrollmentsTab.teacherLabel')}{' '}
+                            <strong className="text-slate-700 dark:text-slate-300">{row.teacherName}</strong>
+                          </span>
+                          <span>·</span>
+                          <span>
+                            <strong className="text-slate-700 dark:text-slate-300">{row.price}€</strong>{' '}
+                            (
+                            {row.billingMode === 'per_class'
+                              ? t('adminUsers.enrollmentsTab.billingPerClass')
+                              : t('adminUsers.enrollmentsTab.billingMonthly')}
+                            )
+                          </span>
+                          <span>·</span>
+                          <span className="font-mono">{row.enrolledSince}</span>
+                          {row.isInactiveEnrollment && row.endedAt && (
+                            <span className="text-rose-600 dark:text-rose-400 font-medium">
+                              · {t('adminUsers.enrollmentsTab.endedDate', { date: row.endedAt })}
                             </span>
                           )}
                         </div>
@@ -2845,17 +2877,49 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                       className="px-3 py-2 md:px-3.5 md:py-3"
                     >
                       <div className="flex @[740px]:hidden items-center justify-between gap-2">
-                        <div className="min-w-0 flex-1 flex items-center gap-2">
-                          <span
-                            className="h-2 w-2 rounded-full bg-amber-500 shrink-0"
-                            title={t('adminUsers.enrollmentsTab.pendingDotTooltip')}
-                          />
-                          <StudentNameButton
-                            name={st.name}
-                            phone={st.phone}
-                            email={st.email}
-                            className="truncate text-xs font-bold text-slate-900 dark:text-white"
-                          />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="min-w-0 flex items-center gap-2">
+                            <span
+                              className="h-2 w-2 rounded-full bg-amber-500 shrink-0"
+                              title={t('adminUsers.enrollmentsTab.pendingDotTooltip')}
+                            />
+                            <StudentNameButton
+                              name={st.name}
+                              phone={st.phone}
+                              email={st.email}
+                              className="truncate text-xs font-bold text-slate-900 dark:text-white"
+                            />
+                          </div>
+                          <div className="pl-4 flex flex-wrap items-center gap-1.5">
+                            {getStudentStatusBadge(st.status)}
+                            {addedByName && (
+                              <span className="rounded-full bg-indigo-500/10 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
+                                {t('adminUsers.enrollmentsTab.addedBy', { name: addedByName })}
+                              </span>
+                            )}
+                            <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                              {st.registeredAt}
+                            </span>
+                          </div>
+                          {stActivities.length > 0 && (
+                            <div className="pl-4 flex flex-wrap items-center gap-1">
+                              {stActivities.map(item => (
+                                <span
+                                  key={item.actId}
+                                  className="inline-flex items-center gap-1 rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-200"
+                                >
+                                  <Sparkles className="h-2.5 w-2.5 text-emerald-600 shrink-0" />
+                                  {item.actName}
+                                  {item.teacherName ? ` (${item.teacherName})` : ''}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          {st.notes && (
+                            <p className="pl-4 text-[10px] text-slate-500 dark:text-slate-400 italic line-clamp-2">
+                              {t('adminUsers.enrollmentsTab.notePrefix', { note: st.notes })}
+                            </p>
+                          )}
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
                           <button
@@ -3278,19 +3342,30 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                       </button>
                       <button
                         type="button"
+                        disabled={Boolean(busyStudentIds[st.id])}
                         onClick={async () => {
-                          const res = await updateStudent(st.id, { status: isInactive ? 'active' : 'inactive' });
-                          if (res.success) {
-                            setActionFeedback({
-                              type: 'success',
-                              message: isInactive
-                                ? t('adminUsers.studentsTab.reactivatedFeedback', { name: st.name })
-                                : t('adminUsers.studentsTab.deactivatedFeedback', { name: st.name })
-                            });
-                          } else {
-                            setActionFeedback({
-                              type: 'error',
-                              message: res.error || t('adminUsers.studentsTab.statusChangeError')
+                          if (busyStudentIds[st.id]) return;
+                          setBusyStudentIds(prev => ({ ...prev, [st.id]: true }));
+                          try {
+                            const res = await updateStudent(st.id, { status: isInactive ? 'active' : 'inactive' });
+                            if (res.success) {
+                              setActionFeedback({
+                                type: 'success',
+                                message: isInactive
+                                  ? t('adminUsers.studentsTab.reactivatedFeedback', { name: st.name })
+                                  : t('adminUsers.studentsTab.deactivatedFeedback', { name: st.name })
+                              });
+                            } else {
+                              setActionFeedback({
+                                type: 'error',
+                                message: res.error || t('adminUsers.studentsTab.statusChangeError')
+                              });
+                            }
+                          } finally {
+                            setBusyStudentIds(prev => {
+                              const next = { ...prev };
+                              delete next[st.id];
+                              return next;
                             });
                           }
                         }}
@@ -3300,13 +3375,17 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             ? t('adminUsers.studentsTab.reactivateAria', { name: st.name })
                             : t('adminUsers.studentsTab.deactivateAria', { name: st.name })
                         }
-                        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${
+                        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition disabled:opacity-50 ${
                           isInactive
                             ? 'border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30'
                             : 'border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30'
                         }`}
                       >
-                        <Power className="h-3.5 w-3.5" />
+                        {busyStudentIds[st.id] ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Power className="h-3.5 w-3.5" />
+                        )}
                       </button>
                       <button
                         type="button"
@@ -3427,29 +3506,44 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
 
                       <button
                         type="button"
+                        disabled={Boolean(busyStudentIds[st.id])}
                         onClick={async () => {
-                          const res = await updateStudent(st.id, { status: isInactive ? 'active' : 'inactive' });
-                          if (res.success) {
-                            setActionFeedback({
-                              type: 'success',
-                              message: isInactive
-                                ? t('adminUsers.studentsTab.reactivatedFeedback', { name: st.name })
-                                : t('adminUsers.studentsTab.deactivatedFeedback', { name: st.name })
-                            });
-                          } else {
-                            setActionFeedback({
-                              type: 'error',
-                              message: res.error || t('adminUsers.studentsTab.statusChangeError')
+                          if (busyStudentIds[st.id]) return;
+                          setBusyStudentIds(prev => ({ ...prev, [st.id]: true }));
+                          try {
+                            const res = await updateStudent(st.id, { status: isInactive ? 'active' : 'inactive' });
+                            if (res.success) {
+                              setActionFeedback({
+                                type: 'success',
+                                message: isInactive
+                                  ? t('adminUsers.studentsTab.reactivatedFeedback', { name: st.name })
+                                  : t('adminUsers.studentsTab.deactivatedFeedback', { name: st.name })
+                              });
+                            } else {
+                              setActionFeedback({
+                                type: 'error',
+                                message: res.error || t('adminUsers.studentsTab.statusChangeError')
+                              });
+                            }
+                          } finally {
+                            setBusyStudentIds(prev => {
+                              const next = { ...prev };
+                              delete next[st.id];
+                              return next;
                             });
                           }
                         }}
-                        className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
+                        className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap disabled:opacity-50 ${
                           isInactive
                             ? 'border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30'
                             : 'border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30'
                         }`}
                       >
-                        <Power className="h-3.5 w-3.5" />
+                        {busyStudentIds[st.id] ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Power className="h-3.5 w-3.5" />
+                        )}
                         <span>{isInactive ? t('adminUsers.studentsTab.reactivate') : t('adminUsers.studentsTab.deactivate')}</span>
                       </button>
 
@@ -5001,8 +5095,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
               }
 
               const isSelf = currentUser?.id === p.id;
-                  const isMasterAdmin =
-                    (p.email || '').toLowerCase().trim() === MASTER_ADMIN_EMAIL;
+                  const isProtectedLastAdmin = isLastActiveAdminProfile(p.id, profiles);
                   const baseDraft = getPersistedProfileDraftBase(p);
                   const activeDraft = draftProfileEdits[p.id];
                   const hasDraft = Boolean(activeDraft);
@@ -5029,7 +5122,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                   };
 
                   const handleToggleAccessDraft = () => {
-                    if (isSelf || isMasterAdmin) return;
+                    if (isSelf || isProtectedLastAdmin) return;
                     stageProfileDraftField(p, { access: !effectiveDraft.access });
                   };
 
@@ -5087,7 +5180,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             >
                               <Edit2 className="h-3.5 w-3.5" />
                             </button>
-                            {!isSelf && !isMasterAdmin && (
+                            {!isSelf && !isProtectedLastAdmin && (
                               <button
                                 type="button"
                                 disabled={isSavingRow}
@@ -5137,7 +5230,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                           </button>
                           <button
                             type="button"
-                            disabled={isSavingRow || isSelf || isMasterAdmin}
+                            disabled={isSavingRow || isSelf || isProtectedLastAdmin}
                             onClick={handleToggleAccessDraft}
                             title={t('adminUsers.accountsTab.toggleAccessTooltip')}
                             className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase transition ${
@@ -5188,7 +5281,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                         <div className="flex flex-wrap items-center justify-between gap-2 pl-9">
                           <select
                             value={effectiveDraft.role}
-                            disabled={isSavingRow || isMasterAdmin}
+                            disabled={isSavingRow || isProtectedLastAdmin}
                             title={t('adminUsers.accountsTab.draftRoleTooltip')}
                             onChange={e =>
                               stageProfileDraftField(p, {
@@ -5297,7 +5390,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                               </button>
                               <button
                                 type="button"
-                                disabled={isSavingRow || isSelf || isMasterAdmin}
+                                disabled={isSavingRow || isSelf || isProtectedLastAdmin}
                                 onClick={handleToggleAccessDraft}
                                 title={t('adminUsers.accountsTab.toggleAccessTooltip')}
                                 className={`rounded-full px-2 py-0.5 text-[10px] font-bold transition ${
@@ -5379,7 +5472,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                         <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
                           <select
                             value={effectiveDraft.role}
-                            disabled={isSavingRow || isMasterAdmin}
+                            disabled={isSavingRow || isProtectedLastAdmin}
                             title={t('adminUsers.accountsTab.draftRoleTooltip')}
                             onChange={e =>
                               stageProfileDraftField(p, {
@@ -5444,7 +5537,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             <span>{t('adminUsers.accountsTab.editLinksButton')}</span>
                           </button>
 
-                          {!isSelf && !isMasterAdmin && (
+                          {!isSelf && !isProtectedLastAdmin && (
                             <button
                               type="button"
                               disabled={isSavingRow}
@@ -5515,7 +5608,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                   </label>
                   <select
                     value={editProfileRole}
-                    disabled={(editingProfile.email || '').toLowerCase().trim() === MASTER_ADMIN_EMAIL}
+                    disabled={isLastActiveAdminProfile(editingProfile.id, profiles)}
                     onChange={e => setEditProfileRole(e.target.value as UserRole)}
                     className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold text-slate-900 dark:text-white disabled:opacity-60"
                   >
@@ -5535,7 +5628,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                     value={editProfileActive ? 'active' : 'inactive'}
                     disabled={
                       currentUser?.id === editingProfile.id ||
-                      (editingProfile.email || '').toLowerCase().trim() === MASTER_ADMIN_EMAIL
+                      isLastActiveAdminProfile(editingProfile.id, profiles)
                     }
                     onChange={e => {
                       const nextActive = e.target.value === 'active';

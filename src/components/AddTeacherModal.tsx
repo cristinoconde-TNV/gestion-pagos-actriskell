@@ -6,6 +6,7 @@ import { ROLE_I18N_KEY_MAP, generateCryptographicTempPassword } from '../lib/aut
 import { MemberType, Teacher, TeacherPaymentScheme, PaymentMethod, UserRole } from '../types';
 import { createTranslator, TranslationKey } from '../lib/i18n';
 import { getMadridDateIso } from '../lib/date';
+import { ConfirmModal } from './ConfirmModal';
 import {
   X,
   Check,
@@ -106,6 +107,8 @@ export const AddTeacherModal: React.FC<AddTeacherModalProps> = ({ isOpen, onClos
     role: UserRole.Monitor | UserRole.Hibrido;
   } | null>(null);
   const [copiedCreds, setCopiedCreds] = useState(false);
+  const [historyEntryToDeleteId, setHistoryEntryToDeleteId] = useState<string | null>(null);
+  const [isDeletingHistory, setIsDeletingHistory] = useState(false);
 
   // Campos de ficha de monitor
   const [name, setName] = useState(teacherToEdit?.name || '');
@@ -1268,7 +1271,7 @@ export const AddTeacherModal: React.FC<AddTeacherModalProps> = ({ isOpen, onClos
                           </div>
                           <button
                             type="button"
-                            onClick={() => deleteStatusHistoryEntry(h.id)}
+                            onClick={() => setHistoryEntryToDeleteId(h.id)}
                             title={t('addTeacherModal.history.deleteTooltip')}
                             className="p-1 text-slate-400 hover:text-rose-600 shrink-0"
                           >
@@ -1325,6 +1328,29 @@ export const AddTeacherModal: React.FC<AddTeacherModalProps> = ({ isOpen, onClos
           </form>
         )}
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(historyEntryToDeleteId)}
+        title={t('addTeacherModal.deleteHistoryModal.title')}
+        description={t('addTeacherModal.deleteHistoryModal.description')}
+        confirmLabel={t('addTeacherModal.deleteHistoryModal.confirm')}
+        cancelLabel={t('addTeacherModal.deleteHistoryModal.cancel')}
+        processingLabel={t('addTeacherModal.deleteHistoryModal.deleting')}
+        isProcessing={isDeletingHistory}
+        onCancel={() => {
+          if (!isDeletingHistory) setHistoryEntryToDeleteId(null);
+        }}
+        onConfirm={async () => {
+          if (!historyEntryToDeleteId || isDeletingHistory) return;
+          setIsDeletingHistory(true);
+          try {
+            await deleteStatusHistoryEntry(historyEntryToDeleteId);
+            setHistoryEntryToDeleteId(null);
+          } finally {
+            setIsDeletingHistory(false);
+          }
+        }}
+      />
     </div>
   );
 };

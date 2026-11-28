@@ -408,6 +408,13 @@
       "savingEdit": "Saving...",
       "submitEdit": "Save Changes",
       "saveError": "Could not save the note to Supabase."
+    },
+    "deleteConfirmModal": {
+      "title": "Delete note",
+      "description": "Are you sure you want to move the note \"{{title}}\" to the deleted items bin?",
+      "cancel": "Cancel",
+      "confirm": "Yes, delete note",
+      "deleting": "Deleting..."
     }
   },
   "legal": {
@@ -725,7 +732,8 @@
     "topicPlaceholder": "e.g. Pranayama sequence and balance poses",
     "cancel": "Cancel",
     "save": "Save Class",
-    "closedReadOnlyWarning": "This class session is already closed and read-only. Reopen it with a reason from Management or the Instructor Portal to edit it."
+    "closedReadOnlyWarning": "This class session is already closed and read-only. Reopen it with a reason from Management or the Instructor Portal to edit it.",
+    "submitError": "Could not save the class session. Please try again."
   },
   "recordTeacherPayoutModal": {
     "title": "Settle Fees · {{name}}",
@@ -749,7 +757,9 @@
     "notesLabel": "Note / Internal receipt (optional)",
     "notesPlaceholder": "e.g. SEPA transfer monthly instructor fee payroll",
     "cancel": "Cancel",
-    "confirm": "Confirm Settlement"
+    "confirm": "Confirm Settlement",
+    "invalidAmount": "Enter a valid amount greater than 0 €.",
+    "submitError": "Could not record the settlement. Please try again."
   },
   "teacherPayouts": {
     "title": "My payouts ({{period}})",
@@ -885,7 +895,9 @@
     "notesLabel": "Notes (optional)",
     "notesPlaceholder": "e.g. Paid by direct debit from main account",
     "cancel": "Cancel",
-    "submit": "Record Expense"
+    "submit": "Record Expense",
+    "invalidAmount": "Enter a valid concept and an amount greater than 0 €.",
+    "submitError": "Could not record the expense. Please try again."
   },
   "supabaseConfig": {
     "title": "Database & Supabase Cloud",
@@ -1076,7 +1088,8 @@
     "notesPlaceholder": "e.g. Paid exact 50€ at the start of class",
     "cancel": "Cancel",
     "updateButton": "Update Payment",
-    "saveButton": "Save Payment"
+    "saveButton": "Save Payment",
+    "submitError": "Could not save the payment. Please try again."
   },
   "addActivityModal": {
     "editTitle": "Edit Workshop / Activity",
@@ -1125,7 +1138,8 @@
     "workshopStatusFinishedHint": "Saving as finished starts the App_Config grace timer for its linked notes.",
     "cancel": "Cancel",
     "updateButton": "Update Workshop",
-    "createButton": "Create Workshop"
+    "createButton": "Create Workshop",
+    "submitError": "Could not save the workshop. Please try again."
   },
   "teachersView": {
     "title": "Instructors & Fee Settlements ({{period}})",
@@ -1209,6 +1223,13 @@
       "cancel": "Cancel",
       "deleting": "Deleting...",
       "confirmButton": "Yes, delete instructor"
+    },
+    "deleteSessionModal": {
+      "title": "Delete logged class",
+      "description": "Are you sure you want to delete the class log from {{date}}? Linked attendance records will also be removed.",
+      "cancel": "Cancel",
+      "confirm": "Yes, delete class",
+      "deleting": "Deleting..."
     }
   },
   "calendarView": {
@@ -1777,6 +1798,13 @@
       "credentialsClipboard": "Email: {{email}}\nPassword: {{password}}",
       "copied": "Copied!",
       "done": "Finish & close"
+    },
+    "deleteHistoryModal": {
+      "title": "Delete history entry",
+      "description": "Are you sure you want to delete this status history entry?",
+      "cancel": "Cancel",
+      "confirm": "Yes, delete",
+      "deleting": "Deleting..."
     }
   },
   "enrollStudentModal": {
@@ -2148,6 +2176,13 @@
       "exempt": "Exempt",
       "cancelled": "Cancelled",
       "none": "No record"
+    },
+    "removePaymentModal": {
+      "title": "Remove class payment",
+      "description": "Are you sure you want to delete the {{amount}} € payment recorded for {{student}}?",
+      "cancel": "Cancel",
+      "confirm": "Yes, remove payment",
+      "deleting": "Deleting..."
     }
   },
   "studentPortal": {
@@ -3350,6 +3385,7 @@
     "withdrawalTableMissing": "The membership_withdrawal_requests table does not exist in Supabase yet. Run the provided SQL script.",
     "withdrawalNotFoundOrProcessed": "The request has already been processed or is no longer pending.",
     "withdrawalChecklistRequired": "You must confirm returned materials and up-to-date payments before confirming withdrawal.",
+    "lastAdminProtected": "You cannot remove, reject, or deactivate the last active approved administrator of the center.",
     "sessionExpiredInactivity": "Your session was automatically closed after {{minutes}} minutes of inactivity.",
     "notes": {
       "teacherCreated": "Instructor registered at the center",

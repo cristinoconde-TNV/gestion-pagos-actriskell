@@ -43,7 +43,7 @@ import {
   X
 } from 'lucide-react';
 import { LANGUAGE_OPTIONS, TranslationKey, createTranslator } from '../lib/i18n';
-import { MASTER_ADMIN_EMAIL } from '../lib/authRole';
+import { isLastActiveAdminProfile } from '../lib/authRole';
 import { formatSocioNumberPadded } from '../lib/memberNumber';
 
 interface ProfileViewProps {
@@ -58,6 +58,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const {
     currentUser,
     setCurrentUser,
+    profiles,
     currentRole,
     setCurrentRole,
     logout,
@@ -199,8 +200,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [isWithdrawalBusy, setIsWithdrawalBusy] = useState(false);
   const [withdrawalFeedback, setWithdrawalFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-  const isMasterAdminUser =
-    (currentUser?.email || '').trim().toLowerCase() === MASTER_ADMIN_EMAIL;
+  const isProtectedLastAdmin = Boolean(
+    currentUser?.id && isLastActiveAdminProfile(currentUser.id, profiles)
+  );
   const userEmailNorm = (currentUser?.email || '').trim().toLowerCase();
   const userWithdrawals = membershipWithdrawalRequests.filter(
     r =>
@@ -920,7 +922,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </>
         )}
 
-        {(currentRole === UserRole.Alumno || currentRole === UserRole.Socio) && (
+        {isStudentRole && (
           <>
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -1320,7 +1322,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       </form>
 
       {/* Solicitud de baja de la asociación (colapsable, cerrada por defecto) */}
-      {currentUser && !isMasterAdminUser && (
+      {currentUser && !isProtectedLastAdmin && (
         <div
           className={`rounded-2xl border shadow-xs overflow-hidden transition ${
             pendingWithdrawalRequest

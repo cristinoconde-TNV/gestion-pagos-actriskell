@@ -5,6 +5,7 @@ import { MemberType, Student, StudentStatus, UserRole } from '../types';
 import { createTranslator } from '../lib/i18n';
 import { getMadridDateIso } from '../lib/date';
 import { X, Check, AlertCircle, History, Plus, Trash2 } from 'lucide-react';
+import { ConfirmModal } from './ConfirmModal';
 
 interface AddStudentModalProps {
   isOpen: boolean;
@@ -58,6 +59,8 @@ export const AddStudentModal: React.FC<AddStudentModalProps> = ({ isOpen, onClos
   const [cycleEnd, setCycleEnd] = useState('');
   const [cycleNotes, setCycleNotes] = useState('');
   const [isAddingCycle, setIsAddingCycle] = useState(false);
+  const [historyEntryToDeleteId, setHistoryEntryToDeleteId] = useState<string | null>(null);
+  const [isDeletingHistory, setIsDeletingHistory] = useState(false);
 
   const studentHistory = useMemo(
     () =>
@@ -455,7 +458,7 @@ export const AddStudentModal: React.FC<AddStudentModalProps> = ({ isOpen, onClos
                         </div>
                         <button
                           type="button"
-                          onClick={() => deleteStatusHistoryEntry(h.id)}
+                          onClick={() => setHistoryEntryToDeleteId(h.id)}
                           title={t('addStudentModal.history.deleteTooltip')}
                           className="p-1 text-slate-400 hover:text-rose-600 shrink-0"
                         >
@@ -562,6 +565,29 @@ export const AddStudentModal: React.FC<AddStudentModalProps> = ({ isOpen, onClos
           </div>
         </form>
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(historyEntryToDeleteId)}
+        title={t('addTeacherModal.deleteHistoryModal.title')}
+        description={t('addTeacherModal.deleteHistoryModal.description')}
+        confirmLabel={t('addTeacherModal.deleteHistoryModal.confirm')}
+        cancelLabel={t('addTeacherModal.deleteHistoryModal.cancel')}
+        processingLabel={t('addTeacherModal.deleteHistoryModal.deleting')}
+        isProcessing={isDeletingHistory}
+        onCancel={() => {
+          if (!isDeletingHistory) setHistoryEntryToDeleteId(null);
+        }}
+        onConfirm={async () => {
+          if (!historyEntryToDeleteId || isDeletingHistory) return;
+          setIsDeletingHistory(true);
+          try {
+            await deleteStatusHistoryEntry(historyEntryToDeleteId);
+            setHistoryEntryToDeleteId(null);
+          } finally {
+            setIsDeletingHistory(false);
+          }
+        }}
+      />
     </div>
   );
 };
