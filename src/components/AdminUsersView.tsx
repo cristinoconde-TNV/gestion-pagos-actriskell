@@ -3319,7 +3319,14 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             confirmLabel: t('adminUsers.studentsTab.deleteStudentConfirm'),
                             tone: 'danger',
                             onConfirm: async () => {
-                              await deleteStudent(st.id);
+                              const res = await deleteStudent(st.id);
+                              if (!res.success) {
+                                setActionFeedback({
+                                  type: 'error',
+                                  message: res.error || t('appContext.deleteStudentError')
+                                });
+                                return;
+                              }
                               setActionFeedback({
                                 type: 'success',
                                 message: t('adminUsers.studentsTab.deleteStudentSuccess', { name: st.name })
@@ -3457,7 +3464,14 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                             confirmLabel: t('adminUsers.studentsTab.deleteStudentConfirm'),
                             tone: 'danger',
                             onConfirm: async () => {
-                              await deleteStudent(st.id);
+                              const res = await deleteStudent(st.id);
+                              if (!res.success) {
+                                setActionFeedback({
+                                  type: 'error',
+                                  message: res.error || t('appContext.deleteStudentError')
+                                });
+                                return;
+                              }
                               setActionFeedback({
                                 type: 'success',
                                 message: t('adminUsers.studentsTab.deleteStudentSuccess', { name: st.name })
