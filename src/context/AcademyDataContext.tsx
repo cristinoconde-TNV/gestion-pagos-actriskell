@@ -87,7 +87,7 @@ export interface AcademyDataContextType {
 
   addActivity: (activity: Omit<Activity, 'id'>) => Promise<void>;
   updateActivity: (id: string, updates: Partial<Activity>) => Promise<void>;
-  deleteActivity: (id: string) => Promise<void>;
+  deleteActivity: (id: string) => Promise<{ success: boolean; error?: string }>;
 
   upsertEnrollmentRow: (
     studentId: string,
@@ -111,7 +111,7 @@ export interface AcademyDataContextType {
     id: string,
     updates: Partial<Student>
   ) => Promise<{ success: boolean; error?: string }>;
-  deleteStudent: (id: string) => Promise<void>;
+  deleteStudent: (id: string) => Promise<{ success: boolean; error?: string }>;
   enrollStudentInActivity: (
     studentId: string,
     activityId: string,
@@ -693,7 +693,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     await refreshFromSupabase();
   };
 
-  const deleteActivity = async (id: string) => {
+  const deleteActivity = async (id: string): Promise<{ success: boolean; error?: string }> => {
     clearDbError();
     const targetAct = activities.find(a => a.id === id);
     const affectedStudents = students.filter(
@@ -702,12 +702,30 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         (s.pendingEnrollments || []).some(e => e.activityId === id)
     );
 
+    const { count: linkedPaymentsCount, error: paymentCheckErr } = await supabase
+      .from('payments')
+      .select('id', { count: 'exact', head: true })
+      .eq('activity_id', id);
+
+    if (!paymentCheckErr && (linkedPaymentsCount ?? 0) > 0) {
+      const fkMsg = t('appContext.deleteActivityFkRestricted');
+      handleSupabaseError(t('appContext.actions.deleteActivity'), new Error(fkMsg));
+      return { success: false, error: fkMsg };
+    }
+
     await supabase.from('student_enrollments').delete().eq('activity_id', id);
 
     const { error } = await supabase.from('activities').delete().eq('id', id);
     if (error) {
-      handleSupabaseError(t('appContext.actions.deleteActivity'), error);
-      return;
+      const friendlyMsg =
+        error.code === '23503'
+          ? t('appContext.deleteActivityFkRestricted')
+          : error.message || t('appContext.deleteActivityError');
+      handleSupabaseError(
+        t('appContext.actions.deleteActivity'),
+        error.code === '23503' ? new Error(friendlyMsg) : error
+      );
+      return { success: false, error: friendlyMsg };
     }
     setActivities(prev => prev.filter(a => a.id !== id));
     setStudents(prev =>
@@ -726,6 +744,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
 
     await refreshFromSupabase();
+    return { success: true };
   };
 
   // Alumnos y Matrículas
@@ -1254,9 +1273,21 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return { success: true };
   };
 
-  const deleteStudent = async (id: string) => {
+  const deleteStudent = async (id: string): Promise<{ success: boolean; error?: string }> => {
     clearDbError();
     const targetStudent = students.find(s => s.id === id);
+
+    const { count: linkedPaymentsCount, error: paymentCheckErr } = await supabase
+      .from('payments')
+      .select('id', { count: 'exact', head: true })
+      .eq('student_id', id);
+
+    if (!paymentCheckErr && (linkedPaymentsCount ?? 0) > 0) {
+      const fkMsg = t('appContext.deleteStudentFkRestricted');
+      handleSupabaseError(t('appContext.actions.deleteStudent'), new Error(fkMsg));
+      return { success: false, error: fkMsg };
+    }
+
     const affectedProfileIds = profiles
       .filter(
         p =>
@@ -1271,14 +1302,22 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
     const { error } = await supabase.from('students').delete().eq('id', id);
     if (error) {
-      handleSupabaseError(t('appContext.actions.deleteStudent'), error);
-      return;
+      const friendlyMsg =
+        error.code === '23503'
+          ? t('appContext.deleteStudentFkRestricted')
+          : error.message || t('appContext.deleteStudentError');
+      handleSupabaseError(
+        t('appContext.actions.deleteStudent'),
+        error.code === '23503' ? new Error(friendlyMsg) : error
+      );
+      return { success: false, error: friendlyMsg };
     }
     setStudents(prev => prev.filter(s => s.id !== id));
     for (const profId of affectedProfileIds) {
       await reevaluateUserOperationalRole({ profileId: profId });
     }
     await refreshFromSupabase();
+    return { success: true };
   };
 
   const enrollStudentInActivity = async (
