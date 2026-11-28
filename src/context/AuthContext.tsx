@@ -712,10 +712,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             })()
         );
 
+        const profileSelectCols =
+          'id, email, full_name, avatar_url, role, teacher_id, student_id, member_number, member_type, start_date, end_date, language, active, is_socio, operational_role, access, approval_status, access_status, last_login_at, created_at, updated_at';
         const [profileByUidRes, profileByEmailRes, teacherMatchRes, studentMatchRes] =
           await Promise.all([
-            supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
-            supabase.from('profiles').select('*').ilike('email', emailNormalized).maybeSingle(),
+            supabase.from('profiles').select(profileSelectCols).eq('id', userId).maybeSingle(),
+            supabase.from('profiles').select(profileSelectCols).ilike('email', emailNormalized).maybeSingle(),
             supabase
               .from('teachers')
               .select('id, name, email, avatar_url, active, status, is_socio, member_type, end_date')
@@ -1571,7 +1573,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     description?: string
   ) => {
     const nowIso = new Date().toISOString();
+    let previousConfigs: AppConfigSetting[] = [];
     setAppConfigs(prev => {
+      previousConfigs = prev;
       const exists = prev.some(c => c.config_key === config_key);
       const updated = exists
         ? prev.map(c =>
@@ -1614,18 +1618,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .from('app_config')
         .upsert(payload, { onConflict: 'config_key' });
       if (error) {
+        setAppConfigs(previousConfigs);
+        localStorage.setItem('triskell_app_configs', JSON.stringify(previousConfigs));
+        setDbError(error.message);
         console.warn('Could not persist to Supabase app_config:', error.message);
       } else {
         await refreshFromSupabase();
       }
-    } catch (e) {
+    } catch (e: any) {
+      setAppConfigs(previousConfigs);
+      localStorage.setItem('triskell_app_configs', JSON.stringify(previousConfigs));
+      setDbError(e?.message || 'Error al guardar la configuración');
       console.warn('app_config persistence error:', e);
     }
   };
 
   const addAppConfig = async (config: AppConfigSetting) => {
     const nowIso = new Date().toISOString();
+    let previousConfigs: AppConfigSetting[] = [];
     setAppConfigs(prev => {
+      previousConfigs = prev;
       const filtered = prev.filter(c => c.config_key !== config.config_key);
       const updated = [...filtered, { ...config, updated_at: nowIso }];
       localStorage.setItem('triskell_app_configs', JSON.stringify(updated));
@@ -1643,16 +1655,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
         { onConflict: 'config_key' }
       );
-      if (!error) {
+      if (error) {
+        setAppConfigs(previousConfigs);
+        localStorage.setItem('triskell_app_configs', JSON.stringify(previousConfigs));
+        setDbError(error.message);
+        console.warn('Could not upsert Supabase app_config:', error.message);
+      } else {
         await refreshFromSupabase();
       }
-    } catch (e) {
+    } catch (e: any) {
+      setAppConfigs(previousConfigs);
+      localStorage.setItem('triskell_app_configs', JSON.stringify(previousConfigs));
+      setDbError(e?.message || 'Error al guardar la configuración');
       console.warn('app_config upsert error:', e);
     }
   };
 
   const deleteAppConfig = async (config_key: string) => {
+    let previousConfigs: AppConfigSetting[] = [];
     setAppConfigs(prev => {
+      previousConfigs = prev;
       const updated = prev.filter(c => c.config_key !== config_key);
       localStorage.setItem('triskell_app_configs', JSON.stringify(updated));
       return updated;
@@ -1660,10 +1682,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       const { error } = await supabase.from('app_config').delete().eq('config_key', config_key);
-      if (!error) {
+      if (error) {
+        setAppConfigs(previousConfigs);
+        localStorage.setItem('triskell_app_configs', JSON.stringify(previousConfigs));
+        setDbError(error.message);
+        console.warn('Could not delete Supabase app_config:', error.message);
+      } else {
         await refreshFromSupabase();
       }
-    } catch (e) {
+    } catch (e: any) {
+      setAppConfigs(previousConfigs);
+      localStorage.setItem('triskell_app_configs', JSON.stringify(previousConfigs));
+      setDbError(e?.message || 'Error al eliminar la configuración');
       console.warn('app_config delete error:', e);
     }
   };

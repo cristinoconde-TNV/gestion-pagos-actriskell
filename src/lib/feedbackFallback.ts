@@ -204,8 +204,10 @@ export async function submitFeedbackDirectToSupabase(params: {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
     try {
+      const feedbackCols =
+        'id,user_id,user_name,user_email,user_role,type,priority,status,technical_summary,affected_module,raw_text,current_tab,language,admin_notes,created_at,updated_at';
       const endpoint = returnRow
-        ? `${baseUrl}/rest/v1/feedback_reports?select=*`
+        ? `${baseUrl}/rest/v1/feedback_reports?select=${feedbackCols}`
         : `${baseUrl}/rest/v1/feedback_reports`;
       const res = await fetch(endpoint, {
         method: 'POST',

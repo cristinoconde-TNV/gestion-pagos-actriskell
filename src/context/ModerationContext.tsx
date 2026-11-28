@@ -253,6 +253,26 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const refreshFromSupabase = useCallback(async () => {
     const requestSeq = ++refreshSeqRef.current;
     const PUBLIC_TEACHER_COLUMNS = 'id, name, phone, avatar_url, active, status, member_number';
+    const PROFILE_COLUMNS =
+      'id, email, full_name, avatar_url, role, teacher_id, student_id, member_number, member_type, start_date, end_date, language, active, is_socio, operational_role, access, approval_status, access_status, last_login_at, created_at, updated_at';
+    const TEACHER_COLUMNS =
+      'id, name, email, phone, avatar_url, payment_scheme, rate_per_class, fixed_monthly_rate, revenue_share_percent, preferred_payment_method, collection_type, bank_account, active, status, notes, member_number, member_type, start_date, end_date, is_socio, created_at, updated_at';
+    const STUDENT_COLUMNS =
+      'id, name, email, phone, status, validation_status, profile_id, registered_by, validated_by, validated_at, registered_at, notes, member_number, member_type, start_date, end_date, is_socio, created_at, updated_at';
+    const ACTIVITY_COLUMNS =
+      'id, name, description, teacher_id, category, color, schedule, default_price_monthly, default_price_per_class, billing_mode, bizum_enabled, bizum_phone, bizum_concept, room, active, status, ended_at, created_at, updated_at';
+    const ENROLLMENT_COLUMNS =
+      'id, student_id, activity_id, custom_price, billing_mode, enrolled_since, active, status, requested_by, confirmed_by, confirmed_at, drop_requested_at, drop_reason, drop_debts_checked, drop_materials_checked, drop_resolved_by, drop_resolved_at, drop_resolution_notes, deleted_at, ended_at, created_at, updated_at';
+    const PAYMENT_WITH_JOINS =
+      'id, receipt_number, student_id, activity_id, period_month, amount, payment_date, payment_method, status, collected_by_teacher, collected_by_teacher_id, notes, created_at, updated_at, students(name), activities(name)';
+    const EXPENSE_COLUMNS =
+      'id, title, category, amount, date, period_month, payment_method, status, invoice_number, notes, created_at, updated_at';
+    const SESSION_COLUMNS =
+      'id, activity_id, teacher_id, date, attendees_count, duration_minutes, topic, is_closed, closed_at, closed_by, closed_by_user_id, reopen_reason, reopened_at, reopened_by, created_at, updated_at';
+    const ATTENDANCE_WITH_STUDENT =
+      'id, session_id, student_id, attendance, paid, paid_amount, payment_method, payment_id, created_at, updated_at, students(name)';
+    const PAYOUT_COLUMNS =
+      'id, teacher_id, period_month, calculated_amount, classes_count, students_count, collected_in_hand_by_teacher, balance_pending, total_settled, status, settled_date, payment_method, notes, created_at, updated_at';
 
     const mapProfileRowToAuthUser = (p: any): AuthUser => {
       const access = deriveAccessFromRow(p, p.email);
@@ -339,13 +359,13 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       // 0. Resolver perfil propio verificado antes de consultar colecciones
       let selfProfileRes = await supabase
         .from('profiles')
-        .select('*')
+        .select(PROFILE_COLUMNS)
         .eq('id', sessionUserId)
         .maybeSingle();
       if (!selfProfileRes.error && !selfProfileRes.data && activeEmail) {
         selfProfileRes = await supabase
           .from('profiles')
-          .select('*')
+          .select(PROFILE_COLUMNS)
           .ilike('email', activeEmail)
           .maybeSingle();
       }
@@ -375,14 +395,14 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const [selfTeacherRes, selfStudentRes] = await Promise.all([
           isTeacherOrHybrid || candidateTeacherId
             ? candidateTeacherId
-              ? supabase.from('teachers').select('*').eq('id', candidateTeacherId).maybeSingle()
+              ? supabase.from('teachers').select(TEACHER_COLUMNS).eq('id', candidateTeacherId).maybeSingle()
               : activeEmail
-              ? supabase.from('teachers').select('*').ilike('email', activeEmail).maybeSingle()
+              ? supabase.from('teachers').select(TEACHER_COLUMNS).ilike('email', activeEmail).maybeSingle()
               : Promise.resolve({ data: null, error: null } as any)
             : Promise.resolve({ data: null, error: null } as any),
           candidateStudentId
-            ? supabase.from('students').select('*').eq('id', candidateStudentId).maybeSingle()
-            : supabase.from('students').select('*').eq('profile_id', sessionUserId).maybeSingle()
+            ? supabase.from('students').select(STUDENT_COLUMNS).eq('id', candidateStudentId).maybeSingle()
+            : supabase.from('students').select(STUDENT_COLUMNS).eq('profile_id', sessionUserId).maybeSingle()
         ]);
         if (requestSeq !== refreshSeqRef.current) return;
 
@@ -390,7 +410,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (!freshTeacherRow && isTeacherOrHybrid && activeEmail) {
           const fallbackTeacherRes = await supabase
             .from('teachers')
-            .select('*')
+            .select(TEACHER_COLUMNS)
             .ilike('email', activeEmail)
             .maybeSingle();
           if (requestSeq !== refreshSeqRef.current) return;
@@ -401,7 +421,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (!freshStudentRow && activeEmail) {
           const fallbackStudentRes = await supabase
             .from('students')
-            .select('*')
+            .select(STUDENT_COLUMNS)
             .ilike('email', activeEmail)
             .maybeSingle();
           if (requestSeq !== refreshSeqRef.current) return;
@@ -498,8 +518,9 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (isCallerStrictlyAdmin) {
         const profilesRes = await supabase
           .from('profiles')
-          .select('*')
-          .order('created_at', { ascending: false });
+          .select(PROFILE_COLUMNS)
+          .order('created_at', { ascending: false })
+          .limit(1000);
         if (requestSeq !== refreshSeqRef.current) return;
         if (!profilesRes.error && profilesRes.data) {
           loadedProfileRows = profilesRes.data;
@@ -510,7 +531,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       // 2. Monitores
       let loadedTeacherRows: any[] = [];
       if (isCallerStrictlyAdmin) {
-        const teachersRes = await supabase.from('teachers').select('*').order('name');
+        const teachersRes = await supabase.from('teachers').select(TEACHER_COLUMNS).order('name').limit(500);
         if (requestSeq !== refreshSeqRef.current) return;
         if (teachersRes.error) {
           handleSupabaseError(t('appContext.actions.loadTeachers'), teachersRes.error);
@@ -566,7 +587,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       // 3. Talleres / Actividades
       let loadedActivities: Activity[] = [];
-      const activitiesRes = await supabase.from('activities').select('*').order('name');
+      const activitiesRes = await supabase.from('activities').select(ACTIVITY_COLUMNS).order('name').limit(500);
       if (requestSeq !== refreshSeqRef.current) return;
       if (activitiesRes.error) {
         handleSupabaseError(t('appContext.actions.loadActivities'), activitiesRes.error);
@@ -599,8 +620,8 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       let myEnrolledActivityIds: string[] = [];
       if (isCallerStrictlyAdmin) {
         const [studentsRes, enrollmentsRes] = await Promise.all([
-          supabase.from('students').select('*').order('name'),
-          supabase.from('student_enrollments').select('*')
+          supabase.from('students').select(STUDENT_COLUMNS).order('name').limit(2000),
+          supabase.from('student_enrollments').select(ENROLLMENT_COLUMNS).limit(3000)
         ]);
         if (requestSeq !== refreshSeqRef.current) return;
 
@@ -655,10 +676,10 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       } else if (isTeacherOrHybrid) {
         const [teachEnrollRes, selfEnrollRes] = await Promise.all([
           myTeachingActivityIds.length > 0
-            ? supabase.from('student_enrollments').select('*').in('activity_id', myTeachingActivityIds)
+            ? supabase.from('student_enrollments').select(ENROLLMENT_COLUMNS).in('activity_id', myTeachingActivityIds).limit(2000)
             : Promise.resolve({ data: [], error: null } as any),
           isHybrid && resolvedStudentId
-            ? supabase.from('student_enrollments').select('*').eq('student_id', resolvedStudentId)
+            ? supabase.from('student_enrollments').select(ENROLLMENT_COLUMNS).eq('student_id', resolvedStudentId).limit(500)
             : Promise.resolve({ data: [], error: null } as any)
         ]);
         if (requestSeq !== refreshSeqRef.current) return;
@@ -688,9 +709,10 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (scopedStudentIds.length > 0) {
           const studentsRes = await supabase
             .from('students')
-            .select('*')
+            .select(STUDENT_COLUMNS)
             .in('id', scopedStudentIds)
-            .order('name');
+            .order('name')
+            .limit(2000);
           if (requestSeq !== refreshSeqRef.current) return;
           if (studentsRes.error) {
             handleSupabaseError(t('appContext.actions.loadStudents'), studentsRes.error);
@@ -724,8 +746,9 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (resolvedStudentId) {
           const enrollmentsRes = await supabase
             .from('student_enrollments')
-            .select('*')
-            .eq('student_id', resolvedStudentId);
+            .select(ENROLLMENT_COLUMNS)
+            .eq('student_id', resolvedStudentId)
+            .limit(500);
           if (requestSeq !== refreshSeqRef.current) return;
           const ownEnrollments = enrollmentsRes.data || [];
           myEnrolledActivityIds = Array.from(
@@ -772,8 +795,9 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (isCallerStrictlyAdmin) {
         const paymentsRes = await supabase
           .from('payments')
-          .select('*, students(name), activities(name)')
-          .order('created_at', { ascending: false });
+          .select(PAYMENT_WITH_JOINS)
+          .order('created_at', { ascending: false })
+          .limit(2000);
         if (requestSeq !== refreshSeqRef.current) return;
         if (paymentsRes.error) {
           handleSupabaseError(t('appContext.actions.loadPayments'), paymentsRes.error);
@@ -785,16 +809,18 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           myTeachingActivityIds.length > 0
             ? supabase
                 .from('payments')
-                .select('*, students(name), activities(name)')
+                .select(PAYMENT_WITH_JOINS)
                 .in('activity_id', myTeachingActivityIds)
                 .order('created_at', { ascending: false })
+                .limit(2000)
             : Promise.resolve({ data: [], error: null } as any),
           isHybrid && resolvedStudentId
             ? supabase
                 .from('payments')
-                .select('*, students(name), activities(name)')
+                .select(PAYMENT_WITH_JOINS)
                 .eq('student_id', resolvedStudentId)
                 .order('created_at', { ascending: false })
+                .limit(500)
             : Promise.resolve({ data: [], error: null } as any)
         ]);
         if (requestSeq !== refreshSeqRef.current) return;
@@ -810,9 +836,10 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       } else if (isStudent && resolvedStudentId) {
         const paymentsRes = await supabase
           .from('payments')
-          .select('*, students(name), activities(name)')
+          .select(PAYMENT_WITH_JOINS)
           .eq('student_id', resolvedStudentId)
-          .order('created_at', { ascending: false });
+          .order('created_at', { ascending: false })
+          .limit(500);
         if (requestSeq !== refreshSeqRef.current) return;
         if (paymentsRes.error) {
           handleSupabaseError(t('appContext.actions.loadPayments'), paymentsRes.error);
@@ -827,8 +854,9 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (isCallerStrictlyAdmin) {
         const expensesRes = await supabase
           .from('center_expenses')
-          .select('*')
-          .order('date', { ascending: false });
+          .select(EXPENSE_COLUMNS)
+          .order('date', { ascending: false })
+          .limit(1000);
         if (requestSeq !== refreshSeqRef.current) return;
         if (expensesRes.error) {
           handleSupabaseError(t('appContext.actions.loadExpenses'), expensesRes.error);
@@ -842,8 +870,8 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       // 7. Sesiones y Asistencias
       if (isCallerStrictlyAdmin) {
         const [sessionsRes, attendancesRes] = await Promise.all([
-          supabase.from('class_sessions').select('*').order('date', { ascending: false }),
-          supabase.from('session_attendances').select('*, students(name)')
+          supabase.from('class_sessions').select(SESSION_COLUMNS).order('date', { ascending: false }).limit(1500),
+          supabase.from('session_attendances').select(ATTENDANCE_WITH_STUDENT).limit(5000)
         ]);
         if (requestSeq !== refreshSeqRef.current) return;
         if (sessionsRes.error) {
@@ -860,16 +888,18 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           resolvedTeacherId
             ? supabase
                 .from('class_sessions')
-                .select('*')
+                .select(SESSION_COLUMNS)
                 .eq('teacher_id', resolvedTeacherId)
                 .order('date', { ascending: false })
+                .limit(1500)
             : Promise.resolve({ data: [], error: null } as any),
           allTeacherRelevantActIds.length > 0
             ? supabase
                 .from('class_sessions')
-                .select('*')
+                .select(SESSION_COLUMNS)
                 .in('activity_id', allTeacherRelevantActIds)
                 .order('date', { ascending: false })
+                .limit(1500)
             : Promise.resolve({ data: [], error: null } as any)
         ]);
         if (requestSeq !== refreshSeqRef.current) return;
@@ -893,14 +923,16 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             teachingSessionIds.length > 0
               ? supabase
                   .from('session_attendances')
-                  .select('*, students(name)')
+                  .select(ATTENDANCE_WITH_STUDENT)
                   .in('session_id', teachingSessionIds)
+                  .limit(5000)
               : Promise.resolve({ data: [], error: null } as any),
             isHybrid && resolvedStudentId
               ? supabase
                   .from('session_attendances')
-                  .select('*, students(name)')
+                  .select(ATTENDANCE_WITH_STUDENT)
                   .eq('student_id', resolvedStudentId)
+                  .limit(1500)
               : Promise.resolve({ data: [], error: null } as any)
           ]);
           if (requestSeq !== refreshSeqRef.current) return;
@@ -916,11 +948,13 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               'id, activity_id, teacher_id, date, attendees_count, duration_minutes, topic, is_closed, closed_at, closed_by, reopen_reason, reopened_at, reopened_by'
             )
             .in('activity_id', myEnrolledActivityIds)
-            .order('date', { ascending: false }),
+            .order('date', { ascending: false })
+            .limit(1000),
           supabase
             .from('session_attendances')
-            .select('*, students(name)')
+            .select(ATTENDANCE_WITH_STUDENT)
             .eq('student_id', resolvedStudentId)
+            .limit(1500)
         ]);
         if (requestSeq !== refreshSeqRef.current) return;
         if (sessionsRes.error) {
@@ -939,8 +973,9 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (isCallerStrictlyAdmin) {
         const payoutsRes = await supabase
           .from('teacher_payouts')
-          .select('*')
-          .order('period_month', { ascending: false });
+          .select(PAYOUT_COLUMNS)
+          .order('period_month', { ascending: false })
+          .limit(1000);
         if (requestSeq !== refreshSeqRef.current) return;
         if (payoutsRes.error) {
           handleSupabaseError(t('appContext.actions.loadPayouts'), payoutsRes.error);
@@ -950,9 +985,10 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       } else if (isTeacherOrHybrid && resolvedTeacherId) {
         const payoutsRes = await supabase
           .from('teacher_payouts')
-          .select('*')
+          .select(PAYOUT_COLUMNS)
           .eq('teacher_id', resolvedTeacherId)
-          .order('period_month', { ascending: false });
+          .order('period_month', { ascending: false })
+          .limit(500);
         if (requestSeq !== refreshSeqRef.current) return;
         if (payoutsRes.error) {
           handleSupabaseError(t('appContext.actions.loadPayouts'), payoutsRes.error);
@@ -2555,16 +2591,44 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         .eq('status', 'pending')
         .select('*');
 
-      if (error) {
-        handleSupabaseError(t('appContext.actions.cancelAssociationWithdrawal'), error);
-        return { success: false, error: error.message };
+      let cancelledRow = !error && Array.isArray(data) && data.length > 0 ? data[0] : null;
+      let rpcErr: any = null;
+
+      if (!cancelledRow) {
+        const rpcRes = await supabase.rpc('cancel_association_withdrawal', {
+          p_request_id: requestId
+        });
+        if (!rpcRes.error && rpcRes.data?.success !== false) {
+          setMembershipWithdrawalRequests(prev =>
+            prev.map(r =>
+              r.id === requestId ? { ...r, status: 'cancelled', updatedAt: nowIso } : r
+            )
+          );
+          void refreshFromSupabase();
+          return { success: true };
+        }
+        if (rpcRes.error) {
+          const isMissingRpc =
+            rpcRes.error.code === 'PGRST202' ||
+            rpcRes.error.code === '42883' ||
+            rpcRes.error.message?.toLowerCase().includes('does not exist') ||
+            rpcRes.error.message?.toLowerCase().includes('could not find the function');
+          if (!isMissingRpc) {
+            rpcErr = rpcRes.error;
+          }
+        } else if (rpcRes.data?.error) {
+          rpcErr = new Error(rpcRes.data.error);
+        }
       }
 
-      if (!Array.isArray(data) || data.length === 0) {
-        return { success: false, error: t('appContext.withdrawalNotFoundOrProcessed') };
+      if (!cancelledRow) {
+        const finalErr =
+          error || rpcErr || new Error(t('appContext.withdrawalNotFoundOrProcessed'));
+        handleSupabaseError(t('appContext.actions.cancelAssociationWithdrawal'), finalErr);
+        return { success: false, error: finalErr.message };
       }
 
-      const mapped = mapDbWithdrawalRequestToRequest(data[0]);
+      const mapped = mapDbWithdrawalRequestToRequest(cancelledRow);
       setMembershipWithdrawalRequests(prev =>
         prev.map(r => (r.id === requestId ? mapped : r))
       );
