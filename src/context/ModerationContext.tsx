@@ -186,6 +186,19 @@ export interface ModerationContextType {
   }) => Promise<{ success: boolean; error?: string }>;
 }
 
+const MOD_STUDENT_COLUMNS =
+  'id, name, email, phone, status, validation_status, profile_id, registered_by, validated_by, validated_at, registered_at, notes, member_number, member_type, start_date, end_date, is_socio, created_at, updated_at';
+const MOD_STUDENT_BASE_COLUMNS =
+  'id, name, email, phone, status, registered_at, notes, created_at, updated_at';
+const MOD_ENROLLMENT_COLUMNS =
+  'id, student_id, activity_id, custom_price, billing_mode, enrolled_since, active, status, requested_by, confirmed_by, confirmed_at, drop_requested_at, drop_reason, drop_debts_checked, drop_materials_checked, drop_resolved_by, drop_resolved_at, drop_resolution_notes, deleted_at, ended_at, created_at, updated_at';
+const MOD_WITHDRAWAL_COLUMNS =
+  'id, profile_id, user_id, student_id, teacher_id, user_name, user_email, user_role, reason, status, debts_checked, materials_checked, resolution_notes, resolved_by, resolved_at, created_at, updated_at';
+const MOD_ABSENCE_COLUMNS =
+  'id, student_id, activity_id, session_date, reason, status, reported_by, reviewed_by, reviewed_at, created_at';
+const MOD_PAYMENT_MESSAGE_COLUMNS =
+  'id, payment_id, student_id, student_name, activity_id, activity_name, teacher_id, teacher_name, period_month, receipt_number, amount, reported_paid, paid_to_type, paid_to_name, payment_method, message, status, teacher_evaluation, evaluated_by, evaluated_at, created_at, updated_at';
+
 const ModerationContext = createContext<ModerationContextType | undefined>(undefined);
 
 export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -547,7 +560,8 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         let publicTeachersRes = await supabase
           .from('teachers_public')
           .select(PUBLIC_TEACHER_COLUMNS)
-          .order('name');
+          .order('name')
+          .limit(500);
         if (requestSeq !== refreshSeqRef.current) return;
         if (
           publicTeachersRes.error &&
@@ -558,7 +572,8 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           publicTeachersRes = await supabase
             .from('teachers')
             .select(PUBLIC_TEACHER_COLUMNS)
-            .order('name');
+            .order('name')
+            .limit(500);
           if (requestSeq !== refreshSeqRef.current) return;
         }
         if (publicTeachersRes.error) {
@@ -594,7 +609,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       } else {
         loadedActivities = (activitiesRes.data || []).map(mapDbActivityToActivity);
         const fallbackEndedMap = getStoredActivityEndedAtMap();
-        const nowIsoForEnded = new Date().toISOString();
+        const todayMadridForEnded = getMadridDateIso();
         for (const act of loadedActivities) {
           if (isWorkshopFinalized(act)) {
             if (act.endedAt) {
@@ -602,7 +617,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                 setStoredActivityEndedAt(act.id, act.endedAt);
               }
             } else if (!fallbackEndedMap[act.id]) {
-              setStoredActivityEndedAt(act.id, nowIsoForEnded);
+              setStoredActivityEndedAt(act.id, todayMadridForEnded);
             }
           } else if (fallbackEndedMap[act.id]) {
             setStoredActivityEndedAt(act.id, null);
@@ -1003,11 +1018,12 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       try {
         const appConfigCols = 'config_key, config_value, is_active, description, updated_at';
         const configQuery = isCallerStrictlyAdmin
-          ? supabase.from('app_config').select(appConfigCols).neq('config_key', 'google_calendar')
+          ? supabase.from('app_config').select(appConfigCols).neq('config_key', 'google_calendar').limit(200)
           : supabase
               .from('app_config')
               .select(appConfigCols)
-              .not('config_key', 'in', `("google_calendar","${ANNUAL_FEE_CONFIG_KEY}")`);
+              .not('config_key', 'in', `("google_calendar","${ANNUAL_FEE_CONFIG_KEY}")`)
+              .limit(200);
         const configRes = await configQuery;
         if (requestSeq !== refreshSeqRef.current) return;
         if (!configRes.error && configRes.data && configRes.data.length > 0) {
@@ -1083,7 +1099,8 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           const readsRes = await supabase
             .from('news_note_reads')
             .select('note_id')
-            .eq('user_id', activeUser.id);
+            .eq('user_id', activeUser.id)
+            .limit(1000);
           if (requestSeq !== refreshSeqRef.current) return;
           if (!readsRes.error && readsRes.data) {
             const dbReadIds = Array.from(
@@ -1243,7 +1260,8 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               'id, profile_id, member_name, member_email, member_number, fee_year, amount, paid_amount, status, payment_method, payment_date, receipt_number, notes, recorded_by, created_at, updated_at'
             )
             .order('fee_year', { ascending: false })
-            .order('member_name', { ascending: true });
+            .order('member_name', { ascending: true })
+            .limit(1000);
           if (requestSeq !== refreshSeqRef.current) return;
           if (annualFeesRes.error) {
             if (
@@ -1715,7 +1733,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         .from('students')
         .update(fullUpdate)
         .eq('id', studentId)
-        .select('*');
+        .select(MOD_STUDENT_COLUMNS);
 
       if (
         updateRes.error &&
@@ -1728,7 +1746,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           .from('students')
           .update(validationUpdate)
           .eq('id', studentId)
-          .select('*');
+          .select(MOD_STUDENT_COLUMNS);
       }
 
       if (
@@ -1739,7 +1757,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           .from('students')
           .update(baseUpdate)
           .eq('id', studentId)
-          .select('*');
+          .select(MOD_STUDENT_BASE_COLUMNS);
       }
 
       if (updateRes.error) {
@@ -1962,7 +1980,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         })
         .eq('student_id', studentId)
         .eq('activity_id', activityId)
-        .select('*');
+        .select(MOD_ENROLLMENT_COLUMNS);
 
       if (
         updateRes.error &&
@@ -1973,7 +1991,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           .update({ status: 'active', active: true })
           .eq('student_id', studentId)
           .eq('activity_id', activityId)
-          .select('*');
+          .select('id, student_id, activity_id, custom_price, billing_mode, enrolled_since, active, status');
 
         if (
           updateRes.error &&
@@ -1984,7 +2002,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             .update({ active: true })
             .eq('student_id', studentId)
             .eq('activity_id', activityId)
-            .select('*');
+            .select('id, student_id, activity_id, custom_price, billing_mode, enrolled_since, active');
         }
       }
 
@@ -2540,7 +2558,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const { data, error } = await supabase
         .from('membership_withdrawal_requests')
         .insert([payload])
-        .select('*')
+        .select(MOD_WITHDRAWAL_COLUMNS)
         .single();
 
       if (error) {
@@ -2589,7 +2607,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         .update({ status: 'cancelled', updated_at: nowIso })
         .eq('id', requestId)
         .eq('status', 'pending')
-        .select('*');
+        .select(MOD_WITHDRAWAL_COLUMNS);
 
       let cancelledRow = !error && Array.isArray(data) && data.length > 0 ? data[0] : null;
       let rpcErr: any = null;
@@ -2728,7 +2746,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         })
         .eq('id', requestId)
         .eq('status', 'pending')
-        .select('*');
+        .select(MOD_WITHDRAWAL_COLUMNS);
 
       if (reqUpdateErr) {
         handleSupabaseError(t('appContext.actions.moderateAssociationWithdrawal'), reqUpdateErr);
@@ -3000,7 +3018,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         })
         .eq('id', requestId)
         .eq('status', 'pending')
-        .select('*');
+        .select(MOD_WITHDRAWAL_COLUMNS);
 
       if (error) {
         handleSupabaseError(t('appContext.actions.moderateAssociationWithdrawal'), error);
@@ -3184,7 +3202,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       let res = await supabase
         .from('student_absences')
         .upsert(fullPayload, { onConflict: 'student_id,activity_id,session_date' })
-        .select('*')
+        .select(MOD_ABSENCE_COLUMNS)
         .maybeSingle();
 
       if (
@@ -3195,7 +3213,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         res = await supabase
           .from('student_absences')
           .upsert(basePayload, { onConflict: 'student_id,activity_id,session_date' })
-          .select('*')
+          .select('id, student_id, activity_id, session_date, reason, status, reported_by, created_at')
           .maybeSingle();
       }
 
@@ -3231,9 +3249,13 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               .from('student_absences')
               .update(updatePayload)
               .eq('id', existing.id)
-              .select('*')
+              .select(MOD_ABSENCE_COLUMNS)
               .maybeSingle()
-          : await supabase.from('student_absences').insert([fullPayload]).select('*').maybeSingle();
+          : await supabase
+              .from('student_absences')
+              .insert([fullPayload])
+              .select(MOD_ABSENCE_COLUMNS)
+              .maybeSingle();
 
         if (
           res.error &&
@@ -3249,9 +3271,13 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                   reported_by: sessionData.session.user.id
                 })
                 .eq('id', existing.id)
-                .select('*')
+                .select('id, student_id, activity_id, session_date, reason, status, reported_by, created_at')
                 .maybeSingle()
-            : await supabase.from('student_absences').insert([basePayload]).select('*').maybeSingle();
+            : await supabase
+                .from('student_absences')
+                .insert([basePayload])
+                .select('id, student_id, activity_id, session_date, reason, status, reported_by, created_at')
+                .maybeSingle();
         }
       }
 
@@ -3368,7 +3394,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           reviewed_at: nowIso
         })
         .eq('id', absenceId)
-        .select('*')
+        .select(MOD_ABSENCE_COLUMNS)
         .maybeSingle();
 
       if (
@@ -3379,7 +3405,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           .from('student_absences')
           .update({ status: nextStatus })
           .eq('id', absenceId)
-          .select('*')
+          .select('id, student_id, activity_id, session_date, reason, status, reported_by, created_at')
           .maybeSingle();
       }
 
@@ -3458,7 +3484,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const { data, error } = await supabase
         .from('student_payment_messages')
         .insert([payload])
-        .select('*')
+        .select(MOD_PAYMENT_MESSAGE_COLUMNS)
         .single();
 
       if (error) {
@@ -3540,7 +3566,7 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           updated_at: nowIso
         })
         .eq('id', messageId)
-        .select('*')
+        .select(MOD_PAYMENT_MESSAGE_COLUMNS)
         .maybeSingle();
 
       if (error) {

@@ -3297,7 +3297,7 @@
     "roleUpdateFailed": "Could not update your role in the association.",
     "teacherNotFound": "Instructor not found.",
     "deleteTeacherSessionRequired": "There is no active session in Supabase Auth. Sign in again to delete instructors.",
-    "deleteTeacherFkRestricted": "Could not delete the instructor because they have linked workshops, sessions, or settlements with an FK constraint. Run the update SQL (ON DELETE SET NULL) or set them to \"Inactive\".",
+    "deleteTeacherFkRestricted": "Could not delete the instructor because they have linked workshops, sessions, or historical settlements (ON DELETE RESTRICT). Set them to \"Inactive\" to preserve accounting history.",
     "deleteTeacherRlsZero": "Supabase returned 0 deleted rows due to RLS DELETE policy on teachers. Run the RLS policy SQL script for instructors.",
     "deleteTeacherNotFound": "Instructor not found in Supabase to delete.",
     "deleteTeacherError": "Error deleting instructor",

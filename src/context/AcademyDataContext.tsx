@@ -212,6 +212,33 @@ export interface AcademyDataContextType {
   resetToInitialData: () => Promise<void>;
 }
 
+const ACADEMY_HISTORY_COLUMNS =
+  'id, entity_type, entity_id, status, member_type, start_date, end_date, notes, changed_by, changed_at';
+const ACADEMY_TEACHER_COLUMNS =
+  'id, name, email, phone, avatar_url, payment_scheme, rate_per_class, fixed_monthly_rate, revenue_share_percent, preferred_payment_method, collection_type, bank_account, active, status, notes, member_number, member_type, start_date, end_date, is_socio, created_at, updated_at';
+const ACADEMY_TEACHER_NO_SOCIO_COLUMNS =
+  'id, name, email, phone, avatar_url, payment_scheme, rate_per_class, fixed_monthly_rate, revenue_share_percent, preferred_payment_method, collection_type, bank_account, active, notes, member_number, member_type, start_date, end_date, created_at, updated_at';
+const ACADEMY_TEACHER_LEGACY_COLUMNS =
+  'id, name, email, phone, avatar_url, payment_scheme, rate_per_class, fixed_monthly_rate, revenue_share_percent, preferred_payment_method, collection_type, bank_account, active, notes, created_at, updated_at';
+const ACADEMY_ACTIVITY_COLUMNS =
+  'id, name, description, teacher_id, category, color, schedule, default_price_monthly, default_price_per_class, billing_mode, bizum_enabled, bizum_phone, bizum_concept, room, active, status, ended_at, created_at, updated_at';
+const ACADEMY_ENROLLMENT_COLUMNS =
+  'id, student_id, activity_id, custom_price, billing_mode, enrolled_since, active, status, requested_by, confirmed_by, confirmed_at, drop_requested_at, drop_reason, drop_debts_checked, drop_materials_checked, drop_resolved_by, drop_resolved_at, drop_resolution_notes, deleted_at, ended_at, created_at, updated_at';
+const ACADEMY_ENROLLMENT_BASE_COLUMNS =
+  'id, student_id, activity_id, custom_price, billing_mode, enrolled_since, active';
+const ACADEMY_STUDENT_COLUMNS =
+  'id, name, email, phone, status, validation_status, profile_id, registered_by, validated_by, validated_at, registered_at, notes, member_number, member_type, start_date, end_date, is_socio, created_at, updated_at';
+const ACADEMY_STUDENT_NO_SOCIO_COLUMNS =
+  'id, name, email, phone, status, validation_status, profile_id, registered_by, validated_by, validated_at, registered_at, notes, member_number, member_type, start_date, end_date, created_at, updated_at';
+const ACADEMY_STUDENT_BASE_COLUMNS =
+  'id, name, email, phone, status, registered_at, notes, created_at, updated_at';
+const ACADEMY_SESSION_COLUMNS =
+  'id, activity_id, teacher_id, date, attendees_count, duration_minutes, topic, is_closed, closed_at, closed_by, closed_by_user_id, reopen_reason, reopened_at, reopened_by, created_at, updated_at';
+const ACADEMY_SESSION_BASIC_COLUMNS =
+  'id, activity_id, teacher_id, date, attendees_count, duration_minutes, topic, is_closed, closed_at, created_at, updated_at';
+const ACADEMY_NEWS_NOTE_COLUMNS =
+  'id, title, content, date, category, author, pinned, activity_id, activity_name, expires_at, is_deleted, deleted_at, deleted_by';
+
 const AcademyDataContext = createContext<AcademyDataContextType | undefined>(undefined);
 
 export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -286,7 +313,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const { data, error } = await supabase
         .from('member_status_history')
         .insert([payload])
-        .select('*')
+        .select(ACADEMY_HISTORY_COLUMNS)
         .single();
       if (error) {
         if (error.code === '42P01') {
@@ -342,14 +369,22 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       endDate: teacher.active ? teacher.endDate : teacher.endDate || todayStr
     };
     const dbPayload = mapTeacherToDb(teacherWithDefaults);
-    let insertRes = await supabase.from('teachers').insert([dbPayload]).select().single();
+    let insertRes = await supabase
+      .from('teachers')
+      .insert([dbPayload])
+      .select(ACADEMY_TEACHER_COLUMNS)
+      .single();
 
     if (
       insertRes.error &&
       (insertRes.error.code === '42703' || insertRes.error.message?.includes('column'))
     ) {
       const { is_socio: _s0, ...withoutSocio } = dbPayload;
-      insertRes = await supabase.from('teachers').insert([withoutSocio]).select().single();
+      insertRes = await supabase
+        .from('teachers')
+        .insert([withoutSocio])
+        .select(ACADEMY_TEACHER_NO_SOCIO_COLUMNS)
+        .single();
       if (
         insertRes.error &&
         (insertRes.error.code === '42703' || insertRes.error.message?.includes('column'))
@@ -361,7 +396,11 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
           end_date: _m4,
           ...legacyPayload
         } = withoutSocio;
-        insertRes = await supabase.from('teachers').insert([legacyPayload]).select().single();
+        insertRes = await supabase
+          .from('teachers')
+          .insert([legacyPayload])
+          .select(ACADEMY_TEACHER_LEGACY_COLUMNS)
+          .single();
       }
     }
 
@@ -433,14 +472,22 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
 
     const dbPayload = mapTeacherToDb(merged);
-    let updateRes = await supabase.from('teachers').update(dbPayload).eq('id', id).select('*');
+    let updateRes = await supabase
+      .from('teachers')
+      .update(dbPayload)
+      .eq('id', id)
+      .select(ACADEMY_TEACHER_COLUMNS);
 
     if (
       updateRes.error &&
       (updateRes.error.code === '42703' || updateRes.error.message?.includes('column'))
     ) {
       const { is_socio: _s0, ...withoutSocio } = dbPayload;
-      updateRes = await supabase.from('teachers').update(withoutSocio).eq('id', id).select('*');
+      updateRes = await supabase
+        .from('teachers')
+        .update(withoutSocio)
+        .eq('id', id)
+        .select(ACADEMY_TEACHER_NO_SOCIO_COLUMNS);
       if (
         updateRes.error &&
         (updateRes.error.code === '42703' || updateRes.error.message?.includes('column'))
@@ -452,7 +499,11 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
           end_date: _m4,
           ...legacyPayload
         } = withoutSocio;
-        updateRes = await supabase.from('teachers').update(legacyPayload).eq('id', id).select('*');
+        updateRes = await supabase
+          .from('teachers')
+          .update(legacyPayload)
+          .eq('id', id)
+          .select(ACADEMY_TEACHER_LEGACY_COLUMNS);
       }
     }
 
@@ -516,6 +567,17 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         return { success: false, error: authErr.message };
       }
 
+      const { count: linkedPayoutsCount, error: payoutCheckErr } = await supabase
+        .from('teacher_payouts')
+        .select('id', { count: 'exact', head: true })
+        .eq('teacher_id', id);
+
+      if (!payoutCheckErr && (linkedPayoutsCount ?? 0) > 0) {
+        const fkMsg = t('appContext.deleteTeacherFkRestricted');
+        handleSupabaseError(t('appContext.actions.deleteTeacher'), new Error(fkMsg));
+        return { success: false, error: fkMsg };
+      }
+
       const targetTeacher = teachers.find(tc => tc.id === id);
       const affectedProfileIds = profiles
         .filter(
@@ -534,7 +596,6 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
           .eq('collected_by_teacher_id', id),
         supabase.from('activities').update({ teacher_id: null }).eq('teacher_id', id),
         supabase.from('class_sessions').update({ teacher_id: null }).eq('teacher_id', id),
-        supabase.from('teacher_payouts').update({ teacher_id: null }).eq('teacher_id', id),
         supabase
           .from('member_status_history')
           .delete()
@@ -593,7 +654,11 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const addActivity = async (activity: Omit<Activity, 'id'>) => {
     clearDbError();
     const dbPayload = mapActivityToDb(activity);
-    const { data, error } = await supabase.from('activities').insert([dbPayload]).select().single();
+    const { data, error } = await supabase
+      .from('activities')
+      .insert([dbPayload])
+      .select(ACADEMY_ACTIVITY_COLUMNS)
+      .single();
     if (error) {
       handleSupabaseError(t('appContext.actions.createActivity'), error);
       return;
@@ -614,7 +679,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     if (!current) return;
     const prevTeacherId = current.teacherId;
     const prevActive = current.active;
-    const nowIso = new Date().toISOString();
+    const todayStr = getMadridDateIso();
     const nextActive =
       updates.active !== undefined
         ? updates.active
@@ -631,7 +696,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         : 'active';
     const nextEndedAt =
       nextActive === false || nextStatus === 'inactive'
-        ? updates.endedAt || current.endedAt || nowIso
+        ? (updates.endedAt || current.endedAt || todayStr).slice(0, 10)
         : undefined;
 
     const merged: Activity = {
@@ -643,7 +708,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     };
 
     if (nextActive === false || nextStatus === 'inactive') {
-      setStoredActivityEndedAt(id, nextEndedAt || nowIso);
+      setStoredActivityEndedAt(id, nextEndedAt || todayStr);
     } else {
       setStoredActivityEndedAt(id, null);
     }
@@ -784,10 +849,12 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     };
 
     const tryUpsert = async (payload: Record<string, any>) => {
+      const selectCols =
+        'status' in payload ? ACADEMY_ENROLLMENT_COLUMNS : ACADEMY_ENROLLMENT_BASE_COLUMNS;
       const res = await supabase
         .from('student_enrollments')
         .upsert(payload, { onConflict: 'student_id,activity_id' })
-        .select('*');
+        .select(selectCols);
 
       if (
         res.error &&
@@ -805,9 +872,9 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
             .from('student_enrollments')
             .update(payload)
             .eq('id', existing.id)
-            .select('*');
+            .select(selectCols);
         }
-        return await supabase.from('student_enrollments').insert([payload]).select('*');
+        return await supabase.from('student_enrollments').insert([payload]).select(selectCols);
       }
       return res;
     };
@@ -924,7 +991,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     let insertRes = await supabase
       .from('students')
       .insert([extendedStudentDb])
-      .select()
+      .select(ACADEMY_STUDENT_COLUMNS)
       .single();
 
     if (
@@ -937,7 +1004,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       insertRes = await supabase
         .from('students')
         .insert([extendedNoSocioDb])
-        .select()
+        .select(ACADEMY_STUDENT_NO_SOCIO_COLUMNS)
         .single();
       if (
         insertRes.error &&
@@ -949,7 +1016,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         insertRes = await supabase
           .from('students')
           .insert([baseStudentDb])
-          .select()
+          .select(ACADEMY_STUDENT_BASE_COLUMNS)
           .single();
       }
     }
@@ -965,7 +1032,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       insertRes = await supabase
         .from('students')
         .insert([{ ...baseStudentDb, status: 'trial', notes: markedNotes }])
-        .select()
+        .select(ACADEMY_STUDENT_BASE_COLUMNS)
         .single();
     }
 
@@ -1074,11 +1141,11 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         return { success: false, error: authErr.message };
       }
 
-      let res = await supabase
+      let res: { data: any[] | null; error: any } = await supabase
         .from('students')
         .update(studentDb)
         .eq('id', id)
-        .select('*');
+        .select(ACADEMY_STUDENT_COLUMNS);
 
       if (
         res.error &&
@@ -1089,7 +1156,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
           .from('students')
           .update(withoutSocioDb)
           .eq('id', id)
-          .select('*');
+          .select(ACADEMY_STUDENT_NO_SOCIO_COLUMNS);
 
         if (
           res.error &&
@@ -1108,9 +1175,12 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
               .from('students')
               .update(fallbackDb)
               .eq('id', id)
-              .select('*');
+              .select(ACADEMY_STUDENT_BASE_COLUMNS);
           } else {
-            res = await supabase.from('students').select('*').eq('id', id);
+            res = await supabase
+              .from('students')
+              .select(ACADEMY_STUDENT_BASE_COLUMNS)
+              .eq('id', id);
           }
         }
       }
@@ -1137,7 +1207,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
           .from('students')
           .update({ ...rest, status: 'trial', notes: markedNotes })
           .eq('id', id)
-          .select('*');
+          .select(ACADEMY_STUDENT_BASE_COLUMNS);
       }
 
       if (res.error) {
@@ -1596,12 +1666,20 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       registered_by: currentUser.id
     };
 
-    let insertRes = await supabase.from('students').insert([extStudent]).select().single();
+    let insertRes = await supabase
+      .from('students')
+      .insert([extStudent])
+      .select(ACADEMY_STUDENT_COLUMNS)
+      .single();
     if (
       insertRes.error &&
       (insertRes.error.code === '42703' || insertRes.error.message?.includes('column'))
     ) {
-      insertRes = await supabase.from('students').insert([baseStudent]).select().single();
+      insertRes = await supabase
+        .from('students')
+        .insert([baseStudent])
+        .select(ACADEMY_STUDENT_BASE_COLUMNS)
+        .single();
     }
 
     if (insertRes.error || !insertRes.data) {
@@ -1684,7 +1762,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         let insertRes = await supabase
           .from('students')
           .insert([extendedPayload])
-          .select()
+          .select(ACADEMY_STUDENT_COLUMNS)
           .single();
 
         if (
@@ -1694,7 +1772,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
           insertRes = await supabase
             .from('students')
             .insert([basePayload])
-            .select()
+            .select(ACADEMY_STUDENT_BASE_COLUMNS)
             .single();
         }
 
@@ -1820,7 +1898,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         let createRes = await supabase
           .from('students')
           .insert([extendedPendingPayload])
-          .select()
+          .select(ACADEMY_STUDENT_COLUMNS)
           .single();
 
         if (
@@ -1833,7 +1911,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
           createRes = await supabase
             .from('students')
             .insert([basePendingPayload])
-            .select()
+            .select(ACADEMY_STUDENT_BASE_COLUMNS)
             .single();
         }
 
@@ -1852,7 +1930,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
           createRes = await supabase
             .from('students')
             .insert([fallbackTrialExtended])
-            .select()
+            .select(ACADEMY_STUDENT_COLUMNS)
             .single();
 
           if (
@@ -1865,7 +1943,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
             createRes = await supabase
               .from('students')
               .insert([{ ...basePendingPayload, status: 'trial', notes: markedNotes }])
-              .select()
+              .select(ACADEMY_STUDENT_BASE_COLUMNS)
               .single();
           }
         }
@@ -2398,10 +2476,10 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       }
       await supabase.from('session_attendances').delete().eq('session_id', targetSessionId);
     } else {
-      let { data: newSessionRow, error: sessionErr } = await supabase
+      let { data: newSessionRow, error: sessionErr }: { data: any; error: any } = await supabase
         .from('class_sessions')
         .insert([sessionDbWithCloseAudit])
-        .select()
+        .select(ACADEMY_SESSION_COLUMNS)
         .single();
 
       if (
@@ -2411,7 +2489,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         const basicInsert = await supabase
           .from('class_sessions')
           .insert([sessionDbBasicClose])
-          .select()
+          .select(ACADEMY_SESSION_BASIC_COLUMNS)
           .single();
         newSessionRow = basicInsert.data;
         sessionErr = basicInsert.error;
@@ -2422,7 +2500,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
           const fallbackInsert = await supabase
             .from('class_sessions')
             .insert([baseSessionDb])
-            .select()
+            .select(ACADEMY_SESSION_BASIC_COLUMNS)
             .single();
           newSessionRow = fallbackInsert.data;
           sessionErr = fallbackInsert.error;
@@ -2764,45 +2842,50 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       try {
         if (openCandidates.length > 0) {
           const candidateIds = openCandidates.map(c => c.id);
-          let { error } = await supabase
-            .from('class_sessions')
-            .update({
-              is_closed: true,
-              closed_at: nowIso,
-              closed_by: 'automatica',
-              closed_by_user_id: null
-            })
-            .in('id', candidateIds);
-
-          if (error && isColumnOrCheckError(error)) {
-            const midRes = await supabase
+          const rpcAutoClose = await supabase.rpc('auto_close_expired_class_sessions');
+          if (!rpcAutoClose.error) {
+            candidateIds.forEach(id => closedIdsConfirmed.add(id));
+          } else {
+            let { error } = await supabase
               .from('class_sessions')
               .update({
                 is_closed: true,
                 closed_at: nowIso,
-                closed_by: 'automatica'
+                closed_by: 'automatica',
+                closed_by_user_id: null
               })
               .in('id', candidateIds);
-            error = midRes.error;
 
             if (error && isColumnOrCheckError(error)) {
-              const basicRes = await supabase
+              const midRes = await supabase
                 .from('class_sessions')
                 .update({
                   is_closed: true,
-                  closed_at: nowIso
+                  closed_at: nowIso,
+                  closed_by: 'automatica'
                 })
                 .in('id', candidateIds);
-              error = basicRes.error;
-            }
-          }
+              error = midRes.error;
 
-          if (!error) {
-            candidateIds.forEach(id => closedIdsConfirmed.add(id));
-          } else {
-            for (const id of candidateIds) {
-              const ok = await closeExistingRowWithFallback(id);
-              if (ok) closedIdsConfirmed.add(id);
+              if (error && isColumnOrCheckError(error)) {
+                const basicRes = await supabase
+                  .from('class_sessions')
+                  .update({
+                    is_closed: true,
+                    closed_at: nowIso
+                  })
+                  .in('id', candidateIds);
+                error = basicRes.error;
+              }
+            }
+
+            if (!error) {
+              candidateIds.forEach(id => closedIdsConfirmed.add(id));
+            } else {
+              for (const id of candidateIds) {
+                const ok = await closeExistingRowWithFallback(id);
+                if (ok) closedIdsConfirmed.add(id);
+              }
             }
           }
         }
@@ -2819,7 +2902,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
             closed_at: nowIso
           };
 
-          let { data: insertedRow, error: insertErr } = await supabase
+          let { data: insertedRow, error: insertErr }: { data: any; error: any } = await supabase
             .from('class_sessions')
             .insert([
               {
@@ -2828,14 +2911,14 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
                 closed_by_user_id: null
               }
             ])
-            .select('*')
+            .select(ACADEMY_SESSION_COLUMNS)
             .single();
 
           if (insertErr && isColumnOrCheckError(insertErr)) {
             const midInsert = await supabase
               .from('class_sessions')
               .insert([{ ...baseRow, closed_by: 'automatica' }])
-              .select('*')
+              .select(ACADEMY_SESSION_COLUMNS)
               .single();
             insertedRow = midInsert.data;
             insertErr = midInsert.error;
@@ -2844,7 +2927,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
               const basicInsert = await supabase
                 .from('class_sessions')
                 .insert([baseRow])
-                .select('*')
+                .select(ACADEMY_SESSION_BASIC_COLUMNS)
                 .single();
               insertedRow = basicInsert.data;
               insertErr = basicInsert.error;
@@ -2854,7 +2937,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
           if (insertErr && insertErr.code === '23505') {
             const { data: existingDbRow } = await supabase
               .from('class_sessions')
-              .select('*')
+              .select(ACADEMY_SESSION_COLUMNS)
               .eq('activity_id', draft.activityId)
               .eq('date', draft.date)
               .limit(1)
@@ -3018,7 +3101,11 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       let lastError: any = null;
 
       for (let attempt = 0; attempt < 9; attempt++) {
-        const res = await supabase.from('news_notes').insert([payload]).select('*').single();
+        const res = await supabase
+          .from('news_notes')
+          .insert([payload])
+          .select(ACADEMY_NEWS_NOTE_COLUMNS)
+          .single();
         if (!res.error) {
           insertedRow = res.data;
           lastError = null;
@@ -3189,7 +3276,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
           .from('news_notes')
           .update(payload)
           .eq('id', id)
-          .select('*')
+          .select(ACADEMY_NEWS_NOTE_COLUMNS)
           .single();
         if (!res.error) {
           updatedRow = res.data;
@@ -3556,7 +3643,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const { data: createdTeachers, error: tErr } = await supabase
         .from('teachers')
         .insert(teachersPayload)
-        .select();
+        .select('id');
       if (tErr) throw tErr;
 
       const tMap: Record<string, string> = {};
@@ -3583,7 +3670,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const { data: createdActivities, error: aErr } = await supabase
         .from('activities')
         .insert(activitiesPayload)
-        .select();
+        .select('id');
       if (aErr) throw aErr;
 
       const aMap: Record<string, string> = {};
@@ -3602,7 +3689,7 @@ export const AcademyDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const { data: createdStudents, error: sErr } = await supabase
         .from('students')
         .insert(studentsPayload)
-        .select();
+        .select('id');
       if (sErr) throw sErr;
 
       const enrollmentsPayload: any[] = [];
