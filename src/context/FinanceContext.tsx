@@ -303,7 +303,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!current) {
       const { data: row } = await supabase
         .from('payments')
-        .select('*, students(name), activities(name)')
+        .select(
+          'id, receipt_number, student_id, activity_id, period_month, amount, payment_date, payment_method, status, collected_by_teacher, collected_by_teacher_id, notes, created_at, updated_at, students(name), activities(name)'
+        )
         .eq('id', realId)
         .maybeSingle();
       if (row) {
@@ -488,7 +490,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const { data, error } = await supabase
         .from('member_annual_fees')
         .upsert(payload, { onConflict: 'profile_id,fee_year' })
-        .select('*')
+        .select(
+          'id, profile_id, member_name, member_email, member_number, fee_year, amount, paid_amount, status, payment_method, payment_date, receipt_number, notes, recorded_by, created_at, updated_at'
+        )
         .single();
 
       if (error) {
@@ -574,7 +578,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const { data, error } = await supabase
         .from('member_annual_fees')
         .upsert(rowsToInsert, { onConflict: 'profile_id,fee_year', ignoreDuplicates: true })
-        .select('*');
+        .select(
+          'id, profile_id, member_name, member_email, member_number, fee_year, amount, paid_amount, status, payment_method, payment_date, receipt_number, notes, recorded_by, created_at, updated_at'
+        );
 
       if (error) {
         if (
