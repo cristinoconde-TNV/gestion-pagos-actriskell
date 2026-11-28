@@ -104,8 +104,11 @@ export const AdminFeedbackView: React.FC = () => {
     try {
       const { data, error } = await supabase
         .from('feedback_reports')
-        .select('*')
-        .order('created_at', { ascending: false });
+        .select(
+          'id, user_id, user_name, user_email, user_role, type, priority, status, technical_summary, affected_module, raw_text, current_tab, language, admin_notes, created_at, updated_at'
+        )
+        .order('created_at', { ascending: false })
+        .limit(300);
 
       if (seq !== fetchSeqRef.current) return;
 

@@ -965,11 +965,12 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       // 9. Configuración Global
       try {
+        const appConfigCols = 'config_key, config_value, is_active, description, updated_at';
         const configQuery = isCallerStrictlyAdmin
-          ? supabase.from('app_config').select('*').neq('config_key', 'google_calendar')
+          ? supabase.from('app_config').select(appConfigCols).neq('config_key', 'google_calendar')
           : supabase
               .from('app_config')
-              .select('*')
+              .select(appConfigCols)
               .not('config_key', 'in', `("google_calendar","${ANNUAL_FEE_CONFIG_KEY}")`);
         const configRes = await configQuery;
         if (requestSeq !== refreshSeqRef.current) return;
@@ -981,7 +982,6 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                 (isCallerStrictlyAdmin || c.config_key !== ANNUAL_FEE_CONFIG_KEY)
             )
             .map((c: any) => ({
-              id: c.id,
               config_key: c.config_key,
               config_value: c.config_value,
               is_active: Boolean(c.is_active),
@@ -997,14 +997,17 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       // 10. Últimas notas / Comunicados y lecturas por usuario
       try {
+        const newsNoteCols =
+          'id, title, content, date, category, author, pinned, activity_id, activity_name, expires_at, is_deleted, deleted_at, deleted_by';
         const notesQuery = isCallerStrictlyAdmin
-          ? supabase.from('news_notes').select('*').order('date', { ascending: false })
+          ? supabase.from('news_notes').select(newsNoteCols).order('date', { ascending: false }).limit(500)
           : supabase
               .from('news_notes')
-              .select('*')
+              .select(newsNoteCols)
               .or('is_deleted.is.null,is_deleted.eq.false')
               .is('deleted_at', null)
-              .order('date', { ascending: false });
+              .order('date', { ascending: false })
+              .limit(500);
         const notesRes = await notesQuery;
         if (requestSeq !== refreshSeqRef.current) return;
         if (!notesRes.error && notesRes.data) {
@@ -1067,9 +1070,10 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         try {
           const historyRes = await supabase
             .from('member_status_history')
-            .select('*')
+            .select('id, entity_type, entity_id, status, member_type, start_date, end_date, notes, changed_by, changed_at')
             .order('start_date', { ascending: false })
-            .order('changed_at', { ascending: false });
+            .order('changed_at', { ascending: false })
+            .limit(1000);
           if (requestSeq !== refreshSeqRef.current) return;
           if (!historyRes.error && historyRes.data) {
             setMemberStatusHistory(historyRes.data.map(mapDbHistoryToHistory));
