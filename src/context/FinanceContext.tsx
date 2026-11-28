@@ -253,7 +253,13 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const dbPayload = mapPaymentToDb(optimisticPayment);
     const insertPromise = (async (): Promise<PaymentRecord | null> => {
-      const { data, error } = await supabase.from('payments').insert([dbPayload]).select().single();
+      const { data, error } = await supabase
+        .from('payments')
+        .insert([dbPayload])
+        .select(
+          'id, receipt_number, student_id, activity_id, period_month, amount, payment_date, payment_method, status, collected_by_teacher, collected_by_teacher_id, notes, created_at, updated_at'
+        )
+        .single();
       if (error) {
         commitPayments(prev => prev.filter(p => p.id !== tempId));
         const enhancedError = error.message?.includes('payments_status_check')
@@ -653,7 +659,13 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const addExpense: FinanceContextType['addExpense'] = async expense => {
     clearDbError();
     const dbPayload = mapExpenseToDb(expense);
-    const { data, error } = await supabase.from('center_expenses').insert([dbPayload]).select().single();
+    const { data, error } = await supabase
+      .from('center_expenses')
+      .insert([dbPayload])
+      .select(
+        'id, title, category, amount, date, period_month, payment_method, status, invoice_number, notes, created_at, updated_at'
+      )
+      .single();
     if (error) {
       handleSupabaseError(t('appContext.actions.recordExpense'), error);
       return;

@@ -3297,7 +3297,7 @@
     "roleUpdateFailed": "No se pudo actualizar tu rol en la asociación.",
     "teacherNotFound": "Monitor no encontrado.",
     "deleteTeacherSessionRequired": "No hay una sesión activa en Supabase Auth. Inicia sesión nuevamente para eliminar monitores.",
-    "deleteTeacherFkRestricted": "No se pudo eliminar el monitor porque tiene talleres, sesiones o liquidaciones vinculadas con restricción FK. Ejecuta el SQL de actualización (ON DELETE SET NULL) o desactívalo como \"De baja\".",
+    "deleteTeacherFkRestricted": "No se pudo eliminar el monitor porque tiene talleres, sesiones o liquidaciones históricas vinculadas (ON DELETE RESTRICT). Márcalo como \"De baja\" para conservar el historial contable.",
     "deleteTeacherRlsZero": "Supabase devolvió 0 filas eliminadas por política RLS DELETE en teachers. Ejecuta el script SQL de políticas RLS para monitores.",
     "deleteTeacherNotFound": "No se encontró el monitor en Supabase para eliminar.",
     "deleteTeacherError": "Error al eliminar monitor",

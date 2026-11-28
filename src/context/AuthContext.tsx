@@ -742,7 +742,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         const profileByUid = profileByUidRes.data;
         const profileByEmail = profileByEmailRes.data;
-        let resolvedProfile = profileByUid || profileByEmail;
+        let resolvedProfile: Record<string, any> | null = profileByUid || profileByEmail;
         let createdPendingGoogleProfile = false;
         let teacherMatch = teacherMatchRes.data;
         let studentMatch = studentMatchRes.data;
