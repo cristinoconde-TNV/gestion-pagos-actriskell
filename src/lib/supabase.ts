@@ -594,10 +594,12 @@ export function mapDbSessionToSession(row: any, attendances: any[] = []): ClassS
 }
 
 export function mapDbExpenseToExpense(row: any): CenterExpense {
+  const normalizedCategory =
+    row.category === 'material' ? 'materials' : row.category;
   return {
     id: row.id,
     title: row.title,
-    category: row.category,
+    category: normalizedCategory,
     amount: Number(row.amount) || 0,
     date: row.date,
     periodMonth: row.period_month,
@@ -609,9 +611,11 @@ export function mapDbExpenseToExpense(row: any): CenterExpense {
 }
 
 export function mapExpenseToDb(exp: Omit<CenterExpense, 'id'> | CenterExpense) {
+  const normalizedCategory =
+    (exp.category as string) === 'material' ? 'materials' : exp.category;
   return {
     title: exp.title,
-    category: exp.category,
+    category: normalizedCategory,
     amount: exp.amount,
     date: exp.date,
     period_month: exp.periodMonth,
