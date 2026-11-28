@@ -1087,12 +1087,15 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       // 12. Avisos de Ausencia de Alumnos
       try {
+        const absenceCols =
+          'id, student_id, activity_id, session_date, reason, status, reported_by, reviewed_by, reviewed_at, created_at';
         if (isCallerStrictlyAdmin) {
           const absencesRes = await supabase
             .from('student_absences')
-            .select('*')
+            .select(absenceCols)
             .neq('status', 'cancelled')
-            .order('session_date', { ascending: true });
+            .order('session_date', { ascending: true })
+            .limit(1000);
           if (requestSeq !== refreshSeqRef.current) return;
           if (!absencesRes.error && absencesRes.data) {
             setStudentAbsences(absencesRes.data.map(mapDbAbsenceToAbsence));
@@ -1102,18 +1105,20 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             myTeachingActivityIds.length > 0
               ? supabase
                   .from('student_absences')
-                  .select('*')
+                  .select(absenceCols)
                   .in('activity_id', myTeachingActivityIds)
                   .neq('status', 'cancelled')
                   .order('session_date', { ascending: true })
+                  .limit(500)
               : Promise.resolve({ data: [], error: null } as any),
             isHybrid && resolvedStudentId
               ? supabase
                   .from('student_absences')
-                  .select('*')
+                  .select(absenceCols)
                   .eq('student_id', resolvedStudentId)
                   .neq('status', 'cancelled')
                   .order('session_date', { ascending: true })
+                  .limit(300)
               : Promise.resolve({ data: [], error: null } as any)
           ]);
           if (requestSeq !== refreshSeqRef.current) return;
@@ -1124,10 +1129,11 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         } else if (isStudent && resolvedStudentId) {
           const absencesRes = await supabase
             .from('student_absences')
-            .select('*')
+            .select(absenceCols)
             .eq('student_id', resolvedStudentId)
             .neq('status', 'cancelled')
-            .order('session_date', { ascending: true });
+            .order('session_date', { ascending: true })
+            .limit(300);
           if (requestSeq !== refreshSeqRef.current) return;
           if (!absencesRes.error && absencesRes.data) {
             setStudentAbsences(absencesRes.data.map(mapDbAbsenceToAbsence));
@@ -1141,16 +1147,20 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       // 13. Solicitudes de Baja de la Asociación
       try {
+        const withdrawalCols =
+          'id, profile_id, user_id, student_id, teacher_id, user_name, user_email, user_role, reason, status, debts_checked, materials_checked, resolution_notes, resolved_by, resolved_at, created_at, updated_at';
         const withdrawalQuery = isCallerStrictlyAdmin
           ? supabase
               .from('membership_withdrawal_requests')
-              .select('*')
+              .select(withdrawalCols)
               .order('created_at', { ascending: false })
+              .limit(500)
           : supabase
               .from('membership_withdrawal_requests')
-              .select('*')
+              .select(withdrawalCols)
               .eq('profile_id', sessionUserId)
-              .order('created_at', { ascending: false });
+              .order('created_at', { ascending: false })
+              .limit(100);
         const withdrawalRes = await withdrawalQuery;
         if (requestSeq !== refreshSeqRef.current) return;
         if (withdrawalRes.error) {
@@ -1193,7 +1203,9 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         try {
           const annualFeesRes = await supabase
             .from('member_annual_fees')
-            .select('*')
+            .select(
+              'id, profile_id, member_name, member_email, member_number, fee_year, amount, paid_amount, status, payment_method, payment_date, receipt_number, notes, recorded_by, created_at, updated_at'
+            )
             .order('fee_year', { ascending: false })
             .order('member_name', { ascending: true });
           if (requestSeq !== refreshSeqRef.current) return;
@@ -1223,11 +1235,14 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       // 15. Mensajes de Alumnos sobre Cuotas
       try {
+        const paymentMessageCols =
+          'id, payment_id, student_id, student_name, activity_id, activity_name, teacher_id, teacher_name, period_month, receipt_number, amount, reported_paid, paid_to_type, paid_to_name, payment_method, message, status, teacher_evaluation, evaluated_by, evaluated_at, created_at, updated_at';
         if (isCallerStrictlyAdmin) {
           const payMsgsRes = await supabase
             .from('student_payment_messages')
-            .select('*')
-            .order('created_at', { ascending: false });
+            .select(paymentMessageCols)
+            .order('created_at', { ascending: false })
+            .limit(500);
           if (requestSeq !== refreshSeqRef.current) return;
           if (payMsgsRes.error) {
             if (
@@ -1250,23 +1265,26 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             resolvedTeacherId
               ? supabase
                   .from('student_payment_messages')
-                  .select('*')
+                  .select(paymentMessageCols)
                   .eq('teacher_id', resolvedTeacherId)
                   .order('created_at', { ascending: false })
+                  .limit(300)
               : Promise.resolve({ data: [], error: null } as any),
             myTeachingActivityIds.length > 0
               ? supabase
                   .from('student_payment_messages')
-                  .select('*')
+                  .select(paymentMessageCols)
                   .in('activity_id', myTeachingActivityIds)
                   .order('created_at', { ascending: false })
+                  .limit(300)
               : Promise.resolve({ data: [], error: null } as any),
             isHybrid && resolvedStudentId
               ? supabase
                   .from('student_payment_messages')
-                  .select('*')
+                  .select(paymentMessageCols)
                   .eq('student_id', resolvedStudentId)
                   .order('created_at', { ascending: false })
+                  .limit(200)
               : Promise.resolve({ data: [], error: null } as any)
           ]);
           if (requestSeq !== refreshSeqRef.current) return;
@@ -1295,9 +1313,10 @@ export const ModerationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         } else if (isStudent && resolvedStudentId) {
           const payMsgsRes = await supabase
             .from('student_payment_messages')
-            .select('*')
+            .select(paymentMessageCols)
             .eq('student_id', resolvedStudentId)
-            .order('created_at', { ascending: false });
+            .order('created_at', { ascending: false })
+            .limit(200);
           if (requestSeq !== refreshSeqRef.current) return;
           if (payMsgsRes.error) {
             if (
